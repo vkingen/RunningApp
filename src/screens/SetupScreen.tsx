@@ -1,7 +1,7 @@
 import { Location, LocationAccuracy } from 'expo-location/next';
 import { useCallback, useEffect, useState } from 'react';
 import { AppState, Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Button, Page } from '../components/ui';
+import { Button, Page, Title } from '../components/ui';
 import { getSetting, setSetting } from '../db';
 import { colors, fonts } from '../theme';
 
@@ -36,9 +36,7 @@ export function SetupScreen({ onDone }: { onDone: () => void }) {
   return (
     <Page>
       <ScrollView contentContainerStyle={styles.content}>
-        <Text accessibilityRole="header" style={styles.title}>
-          Phone setup
-        </Text>
+        <Title>Phone setup</Title>
         <Text style={styles.intro}>
           Three settings let the app follow your whole run, also with the screen locked.
         </Text>
@@ -100,7 +98,6 @@ function Step({ done, title, children }: { done: boolean; title: string; childre
 
 const styles = StyleSheet.create({
   content: { paddingHorizontal: 20, paddingBottom: 12 },
-  title: { fontFamily: fonts.number, fontSize: 48, color: colors.track },
   intro: { fontFamily: fonts.text, fontSize: 17, lineHeight: 25, color: colors.ink, marginBottom: 12 },
   step: { borderTopWidth: 1.5, borderColor: colors.line, paddingVertical: 20, gap: 12 },
   heading: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: 12 },

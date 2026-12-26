@@ -1,5 +1,5 @@
 import { config } from '../config';
-import type { GpsPoint, RunEvent } from './types';
+import type { GpsPoint, PathPoint, RunEvent } from './types';
 
 const EARTH_M = 6371008.8;
 const RAD = Math.PI / 180;
@@ -64,6 +64,8 @@ export class RunTracker {
   pointCount = 0;
   /** Longest stretch without any GPS point while recording. Shows if the phone cut us off. */
   longestGapMs = 0;
+  /** The measured route, used for the map, splits, pace chart and records. */
+  path: PathPoint[] = [];
 
   private spans: { start: number; end: number | null }[] = [];
   private origin: { lat: number; lon: number } | null = null;
@@ -76,9 +78,14 @@ export class RunTracker {
   private misses = 0;
   private wasStill = false;
   private speeds: { t: number; v: number }[] = [];
+  /** Auto-pause: since when we've been standing still, and the total of earlier stops. */
+  private stillSince: number | null = null;
+  private stoppedMs = 0;
 
-  static rebuild(events: RunEvent[], points: GpsPoint[]) {
-    const tracker = new RunTracker();
+  constructor(readonly autoPause = false) {}
+
+  static rebuild(events: RunEvent[], points: GpsPoint[], autoPause = false) {
+    const tracker = new RunTracker(autoPause);
     for (const e of events) tracker.addEvent(e);
     for (const p of points) tracker.addPoint(p);
     return tracker;
@@ -95,9 +102,27 @@ export class RunTracker {
     }
   }
 
-  /** Running time in milliseconds, without pauses. */
+  /** Running time in milliseconds up to `now`, without pauses. */
   movingMs(now: number) {
-    return this.spans.reduce((sum, s) => sum + Math.max(0, (s.end ?? now) - s.start), 0);
+    const between = this.spans.reduce((sum, s) => sum + Math.max(0, Math.min(s.end ?? now, now) - s.start), 0);
+    return Math.max(0, between - this.stoppedMs - this.currentStop(now));
+  }
+
+  /** True while auto-pause has stopped the clock. */
+  isAutoPaused(now: number) {
+    return this.currentStop(now) > 0;
+  }
+
+  private currentStop(now: number) {
+    if (!this.autoPause || this.stillSince === null) return 0;
+    const until = Math.min(now, this.spans[this.lastSpan].end ?? now);
+    const stopped = until - this.stillSince;
+    return stopped >= config.autoPauseAfterS * 1000 ? stopped : 0;
+  }
+
+  private endStop(t: number) {
+    this.stoppedMs += this.currentStop(t);
+    this.stillSince = null;
   }
 
   /** Metres per second over the last few seconds, or null if unknown or standing still. */
@@ -135,8 +160,10 @@ export class RunTracker {
 
     if (span !== this.lastSpan) {
       // First point after start or resume: begin here, never count what happened during a pause.
+      if (this.lastSpan >= 0) this.endStop(p.t);
       this.lastSpan = span;
       this.restart(p, mx, my, variance);
+      this.mark(p.t);
       return;
     }
 
@@ -144,8 +171,10 @@ export class RunTracker {
     if (dt > config.gapS) {
       const from = this.anchor!;
       const gap = Math.hypot(mx - from.x, my - from.y);
+      this.endStop(this.lastT);
       if (gap > p.acc && gap / dt <= config.maxSpeed) this.distanceM += gap;
       this.restart(p, mx, my, variance);
+      this.mark(p.t);
       return;
     }
 
@@ -177,6 +206,9 @@ export class RunTracker {
     this.speeds.push({ t: p.t, v: speed });
     if (this.speeds.length > 60) this.speeds.shift();
 
+    if (speed < config.stillSpeed) this.stillSince ??= p.t;
+    else if (speed > config.autoPauseResumeSpeed) this.endStop(p.t);
+
     const still = speed < config.stillSpeed;
     if (still) {
       // Keep the last bit before stopping, then let the position wander without counting it.
@@ -195,6 +227,20 @@ export class RunTracker {
     if (d < min) return;
     this.distanceM += d;
     this.anchor = { x, y };
+    this.mark(this.lastT);
+  }
+
+  /** Adds the current anchor to the route. */
+  private mark(t: number) {
+    const { lat, lon } = this.origin!;
+    this.path.push({
+      t,
+      moving: this.movingMs(t),
+      d: this.distanceM,
+      lat: lat + this.anchor!.y / (RAD * EARTH_M),
+      lon: lon + this.anchor!.x / (RAD * EARTH_M * Math.cos(lat * RAD)),
+      part: this.lastSpan,
+    });
   }
 
   private restart(p: GpsPoint, x: number, y: number, variance: number) {

@@ -31,3 +31,44 @@ export function formatDate(t: number) {
   const time = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
   return `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}, ${time}`;
 }
+
+/** What a run is called until you name it. */
+export function defaultName(t: number) {
+  const h = new Date(t).getHours();
+  if (h >= 5 && h < 11) return 'Morning run';
+  if (h >= 11 && h < 14) return 'Lunch run';
+  if (h >= 14 && h < 18) return 'Afternoon run';
+  return h >= 18 && h < 22 ? 'Evening run' : 'Night run';
+}
+
+export function formatShortDate(t: number) {
+  const d = new Date(t);
+  return `${d.getDate()} ${MONTHS[d.getMonth()]}`;
+}
+
+export function monthName(t: number) {
+  return MONTHS[new Date(t).getMonth()];
+}
+
+/** 2026-12-26-1036, for file names. */
+export function fileStamp(t: number) {
+  const d = new Date(t);
+  const two = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}`;
+}
+
+export function recordName(metres: number) {
+  return metres === 21097.5 ? 'Half marathon' : `${metres / 1000} km`;
+}
+
+/** "5 minutes 31 seconds", for the voice. */
+export function spokenDuration(ms: number) {
+  const s = Math.round(ms / 1000);
+  const parts: [number, string][] = [
+    [Math.floor(s / 3600), 'hour'],
+    [Math.floor((s % 3600) / 60), 'minute'],
+    [s % 60, 'second'],
+  ];
+  const said = parts.filter(([n]) => n > 0).map(([n, unit]) => `${n} ${unit}${n === 1 ? '' : 's'}`);
+  return said.join(' ') || '0 seconds';
+}

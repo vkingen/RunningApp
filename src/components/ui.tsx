@@ -73,7 +73,30 @@ export function Stat({ value, label, color, size = 56 }: { value: string; label:
   );
 }
 
+export function Title({ children }: { children: string }) {
+  return (
+    <Text accessibilityRole="header" style={styles.title}>
+      {children}
+    </Text>
+  );
+}
+
+/** A ruled-off part of a page with its own heading. */
+export function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <View style={styles.section}>
+      <Text accessibilityRole="header" style={styles.sectionTitle}>
+        {title}
+      </Text>
+      {children}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  title: { fontFamily: fonts.number, fontSize: 48, color: colors.track },
+  section: { borderTopWidth: 1.5, borderColor: colors.line, paddingVertical: 20, gap: 12 },
+  sectionTitle: { fontFamily: fonts.textBold, fontSize: 20, color: colors.ink },
   button: { minHeight: 56, borderRadius: 28, paddingHorizontal: 24, alignItems: 'center', justifyContent: 'center' },
   big: { minHeight: 76, borderRadius: 38 },
   textButton: { minHeight: 48, paddingHorizontal: 12 },

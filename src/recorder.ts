@@ -4,6 +4,7 @@ import { config } from './config';
 import * as db from './db';
 import { RunTracker } from './lib/tracker';
 import type { GpsPoint, RunEventType } from './lib/types';
+import { speakKilometre } from './voice';
 
 /**
  * The recorder lives outside the screens, so it keeps working when the screen is locked.
@@ -30,6 +31,7 @@ let state: RecorderState = {
 };
 let runId: number | null = null;
 let watcher: PositionWatchHandle | null = null;
+let announcedKm = 0;
 let busy = false;
 let initialised = false;
 const listeners = new Set<() => void>();
@@ -68,6 +70,11 @@ function onPosition(p: Position) {
   if (runId !== null) {
     db.addPoint(runId, point);
     state.tracker?.addPoint(point);
+    const km = Math.floor((state.tracker?.distanceM ?? 0) / 1000);
+    if (km > announcedKm) {
+      announcedKm = km;
+      speakKilometre(state.tracker!, km);
+    }
   }
   set({ lastPoint: point, lastPointAt: Date.now() });
 }
@@ -117,12 +124,13 @@ function record(type: RunEventType, t = Date.now()) {
 export async function initRecorder() {
   if (initialised) return;
   initialised = true;
-  const id = db.unfinishedRunId();
-  if (id === null) {
+  const unfinished = db.unfinishedRun();
+  if (unfinished === null) {
     await Location.stopBackgroundSession().catch(() => {});
     return;
   }
 
+  const { id } = unfinished;
   const events = db.loadEvents(id);
   const points = db.loadPoints(id);
   if (events.length === 0) {
@@ -130,7 +138,8 @@ export async function initRecorder() {
     return;
   }
   runId = id;
-  const tracker = RunTracker.rebuild(events, points);
+  const tracker = RunTracker.rebuild(events, points, unfinished.autoPause === 1);
+  announcedKm = Math.floor(tracker.distanceM / 1000);
   const lastEvent = events[events.length - 1];
   const wasPaused = lastEvent.type === 'pause';
   const lastSeen = Math.max(lastEvent.t, points[points.length - 1]?.t ?? 0);
@@ -166,8 +175,10 @@ export async function startRun() {
     await keepAlive();
     startGps();
     const now = Date.now();
-    runId = db.createRun(now);
-    set({ status: 'recording', tracker: new RunTracker(), notice: null });
+    const autoPause = db.isOn('autoPause');
+    runId = db.createRun(now, autoPause);
+    announcedKm = 0;
+    set({ status: 'recording', tracker: new RunTracker(autoPause), notice: null });
     record('start', now);
   } catch (e) {
     set({ notice: `Couldn't start: ${message(e)}` });
@@ -201,17 +212,9 @@ export async function resumeRun() {
 export function finishRun() {
   if (runId === null || !state.tracker) return null;
   const id = runId;
-  const now = Date.now();
-  record('finish', now);
+  record('finish');
   // Recalculate from the saved data, so the result always matches what is stored.
-  const tracker = RunTracker.rebuild(db.loadEvents(id), db.loadPoints(id));
-  db.finishRun({
-    id,
-    distanceM: tracker.distanceM,
-    movingMs: tracker.movingMs(now),
-    pointCount: tracker.pointCount,
-    longestGapMs: tracker.gapUntil(now),
-  });
+  db.calculateRun({ id, autoPause: state.tracker.autoPause ? 1 : 0 });
   runId = null;
   set({ status: 'idle', tracker: null, notice: null });
   Location.stopBackgroundSession().catch(() => {});

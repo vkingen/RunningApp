@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
-import { Button, Page } from '../components/ui';
-import { listRuns, type SavedRun } from '../db';
-import { averageSpeed, formatDate, formatDistance, formatDuration, formatPace } from '../lib/format';
+import { Button, Page, Title } from '../components/ui';
+import { listRuns } from '../db';
+import { averageSpeed, defaultName, formatDate, formatDistance, formatDuration, formatPace } from '../lib/format';
 import { colors, fonts } from '../theme';
 
-export function RunsScreen({ onBack, onOpen }: { onBack: () => void; onOpen: (run: SavedRun) => void }) {
+export function RunsScreen({ onBack, onOpen }: { onBack: () => void; onOpen: (runId: number) => void }) {
   const [runs] = useState(listRuns);
   return (
     <Page>
@@ -14,20 +14,23 @@ export function RunsScreen({ onBack, onOpen }: { onBack: () => void; onOpen: (ru
         keyExtractor={(r) => String(r.id)}
         contentContainerStyle={{ paddingHorizontal: 20, flexGrow: 1 }}
         ListHeaderComponent={
-          <Text accessibilityRole="header" style={styles.title}>
-            Your runs
-          </Text>
+          <View style={{ marginBottom: 8 }}>
+            <Title>Your runs</Title>
+          </View>
         }
         ListEmptyComponent={<Text style={styles.empty}>No runs yet. Your first one shows up here when you finish it.</Text>}
         renderItem={({ item }) => (
           <Pressable
             accessibilityRole="button"
-            onPress={() => onOpen(item)}
+            onPress={() => onOpen(item.id)}
             style={({ pressed }) => [styles.row, pressed && { opacity: 0.6 }]}
           >
             <Text style={styles.distance}>{formatDistance(item.distanceM)} km</Text>
             <View style={{ alignItems: 'flex-end', gap: 2, flexShrink: 1 }}>
-              <Text style={styles.detail}>
+              <Text numberOfLines={1} style={styles.detail}>
+                {item.name ?? defaultName(item.startedAt)}
+              </Text>
+              <Text style={styles.date}>
                 {formatDuration(item.movingMs)}, {formatPace(averageSpeed(item.distanceM, item.movingMs))} /km
               </Text>
               <Text style={styles.date}>{formatDate(item.startedAt)}</Text>
@@ -43,7 +46,6 @@ export function RunsScreen({ onBack, onOpen }: { onBack: () => void; onOpen: (ru
 }
 
 const styles = StyleSheet.create({
-  title: { fontFamily: fonts.number, fontSize: 48, color: colors.track, marginBottom: 8 },
   empty: { fontFamily: fonts.text, fontSize: 17, lineHeight: 25, color: colors.inkSoft },
   row: {
     flexDirection: 'row',

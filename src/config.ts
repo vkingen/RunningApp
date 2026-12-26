@@ -23,6 +23,19 @@ export const config = {
   /** Current pace is averaged over this many seconds. */
   paceWindowS: 15,
 
+  /** Auto-pause: standing still for this long stops the clock (seconds). */
+  autoPauseAfterS: 4,
+  /** Auto-pause: moving faster than this starts the clock again (metres per second). */
+  autoPauseResumeSpeed: 0.8,
+
   /** If the app was closed mid-run for longer than this, the run comes back paused (minutes). */
   maxAutoResumeMin: 10,
+
+  /** Distances that count as personal records (metres). */
+  recordDistances: [1000, 5000, 10000, 21097.5],
+  /** Weekly goal until you choose your own (kilometres). */
+  defaultWeeklyGoalKm: 10,
+
+  /** Free map from OpenFreeMap. Other looks: bright, liberty, dark. */
+  mapStyle: 'https://tiles.openfreemap.org/styles/positron',
 };

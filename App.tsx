@@ -6,19 +6,19 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import { BackHandler, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { getSetting, listRuns, type SavedRun } from './src/db';
+import { getSetting, recalculateOldRuns } from './src/db';
 import { initRecorder, useRecorder } from './src/recorder';
+import { ProgressScreen } from './src/screens/ProgressScreen';
 import { RecordScreen } from './src/screens/RecordScreen';
 import { RunsScreen } from './src/screens/RunsScreen';
+import { SettingsScreen } from './src/screens/SettingsScreen';
 import { SetupScreen } from './src/screens/SetupScreen';
-import { SummaryScreen } from './src/screens/SummaryScreen';
+import { MapScreen, SummaryScreen } from './src/screens/SummaryScreen';
 import { colors } from './src/theme';
 
 type Screen =
-  | { name: 'record' }
-  | { name: 'setup' }
-  | { name: 'runs' }
-  | { name: 'summary'; run: SavedRun; from: 'record' | 'runs' };
+  | { name: 'record' | 'setup' | 'settings' | 'progress' | 'runs' }
+  | { name: 'summary' | 'map'; runId: number };
 
 export default function App() {
   const [fontsLoaded, fontError] = useFonts({
@@ -26,53 +26,59 @@ export default function App() {
     Barlow_500Medium,
     Barlow_600SemiBold,
   });
-  const [screen, setScreen] = useState<Screen>(() =>
-    getSetting('setupDone') ? { name: 'record' } : { name: 'setup' },
-  );
+  // The screens you came through, so Back always returns to the previous one.
+  const [stack, setStack] = useState<Screen[]>(() => [
+    { name: 'record' },
+    ...(getSetting('setupDone') ? [] : [{ name: 'setup' } as const]),
+  ]);
+  const screen = stack[stack.length - 1];
+  const open = (next: Screen) => setStack((s) => [...s, next]);
+  const back = () => setStack((s) => (s.length > 1 ? s.slice(0, -1) : s));
   const { status } = useRecorder();
 
   useEffect(() => {
     initRecorder();
+    // Runs from version 0.1 get their records here.
+    recalculateOldRuns();
   }, []);
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (screen.name === 'record') return false;
-      if (screen.name === 'setup' && !getSetting('setupDone')) return false;
-      setScreen(screen.name === 'summary' && screen.from === 'runs' ? { name: 'runs' } : { name: 'record' });
+      if (stack.length === 1 || (screen.name === 'setup' && !getSetting('setupDone'))) return false;
+      back();
       return true;
     });
     return () => sub.remove();
-  }, [screen]);
+  }, [stack]);
 
   if (!fontsLoaded && !fontError) return <View style={{ flex: 1, backgroundColor: colors.track }} />;
 
-  const home = () => setScreen({ name: 'record' });
   const onTrack = screen.name === 'record' && status !== 'paused';
   return (
     <SafeAreaProvider>
       <StatusBar style={onTrack ? 'light' : 'dark'} />
       {screen.name === 'record' && (
         <RecordScreen
-          onRuns={() => setScreen({ name: 'runs' })}
-          onSetup={() => setScreen({ name: 'setup' })}
-          onFinished={(id) => {
-            const run = listRuns().find((r) => r.id === id);
-            if (run) setScreen({ name: 'summary', run, from: 'record' });
-          }}
+          onRuns={() => open({ name: 'runs' })}
+          onProgress={() => open({ name: 'progress' })}
+          onSettings={() => open({ name: 'settings' })}
+          onSetup={() => open({ name: 'setup' })}
+          onFinished={(runId) => open({ name: 'summary', runId })}
         />
       )}
-      {screen.name === 'setup' && <SetupScreen onDone={home} />}
-      {screen.name === 'runs' && (
-        <RunsScreen onBack={home} onOpen={(run) => setScreen({ name: 'summary', run, from: 'runs' })} />
-      )}
+      {screen.name === 'setup' && <SetupScreen onDone={back} />}
+      {screen.name === 'settings' && <SettingsScreen onBack={back} onSetup={() => open({ name: 'setup' })} />}
+      {screen.name === 'progress' && <ProgressScreen onBack={back} onOpen={(runId) => open({ name: 'summary', runId })} />}
+      {screen.name === 'runs' && <RunsScreen onBack={back} onOpen={(runId) => open({ name: 'summary', runId })} />}
       {screen.name === 'summary' && (
         <SummaryScreen
-          run={screen.run}
-          onClose={() => setScreen(screen.from === 'runs' ? { name: 'runs' } : { name: 'record' })}
-          onSetup={() => setScreen({ name: 'setup' })}
+          runId={screen.runId}
+          onClose={back}
+          onSetup={() => open({ name: 'setup' })}
+          onMap={() => open({ name: 'map', runId: screen.runId })}
         />
       )}
+      {screen.name === 'map' && <MapScreen runId={screen.runId} onBack={back} />}
     </SafeAreaProvider>
   );
 }

@@ -1,4 +1,7 @@
 import { openDatabaseSync, type SQLiteDatabase } from 'expo-sqlite';
+import { config } from './config';
+import { fastest } from './lib/analysis';
+import { RunTracker } from './lib/tracker';
 import type { GpsPoint, RunEvent } from './lib/types';
 
 export type SavedRun = {
@@ -8,7 +11,15 @@ export type SavedRun = {
   movingMs: number;
   pointCount: number;
   longestGapMs: number;
+  autoPause: number;
+  name: string | null;
+  notes: string | null;
 };
+
+export type Best = { distance: number; ms: number; runId: number; startedAt: number };
+
+/** Go up by one when the calculations change, and every saved run is recalculated at the next start. */
+const CALCULATION = 1;
 
 let connection: SQLiteDatabase | null = null;
 
@@ -45,12 +56,34 @@ function db() {
     CREATE INDEX IF NOT EXISTS points_run ON points(run_id, t);
     CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
   `);
+  // Version 0.1 had only the tables above. Later additions go here, one step per version.
+  const version = d.getFirstSync<{ user_version: number }>('PRAGMA user_version')?.user_version ?? 0;
+  if (version < 2) {
+    d.withTransactionSync(() => {
+      d.execSync(`
+        ALTER TABLE runs ADD COLUMN name TEXT;
+        ALTER TABLE runs ADD COLUMN notes TEXT;
+        ALTER TABLE runs ADD COLUMN auto_pause INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE runs ADD COLUMN calculation INTEGER NOT NULL DEFAULT 0;
+        CREATE TABLE bests (
+          run_id INTEGER NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
+          distance REAL NOT NULL,
+          ms INTEGER NOT NULL,
+          PRIMARY KEY (run_id, distance)
+        );
+        PRAGMA user_version = 2;
+      `);
+    });
+  }
   connection = d;
   return d;
 }
 
-export function createRun(startedAt: number) {
-  return db().runSync('INSERT INTO runs (started_at) VALUES (?)', startedAt).lastInsertRowId;
+// Recording
+
+export function createRun(startedAt: number, autoPause: boolean) {
+  return db().runSync('INSERT INTO runs (started_at, auto_pause) VALUES (?, ?)', startedAt, autoPause ? 1 : 0)
+    .lastInsertRowId;
 }
 
 export function addEvent(runId: number, e: RunEvent) {
@@ -64,20 +97,11 @@ export function addPoint(runId: number, p: GpsPoint) {
   );
 }
 
-export function finishRun(run: Omit<SavedRun, 'startedAt'>) {
-  db().runSync(
-    'UPDATE runs SET finished = 1, distance_m = ?, moving_ms = ?, point_count = ?, longest_gap_ms = ? WHERE id = ?',
-    run.distanceM, Math.round(run.movingMs), run.pointCount, Math.round(run.longestGapMs), run.id,
-  );
-}
-
-export function deleteRun(id: number) {
-  db().runSync('DELETE FROM runs WHERE id = ?', id);
-}
-
 /** A run that was started but never finished, for example because the phone closed the app. */
-export function unfinishedRunId() {
-  return db().getFirstSync<{ id: number }>('SELECT id FROM runs WHERE finished = 0 ORDER BY id DESC')?.id ?? null;
+export function unfinishedRun() {
+  return db().getFirstSync<{ id: number; autoPause: number }>(
+    'SELECT id, auto_pause AS autoPause FROM runs WHERE finished = 0 ORDER BY id DESC',
+  );
 }
 
 export function loadEvents(runId: number) {
@@ -90,13 +114,77 @@ export function loadPoints(runId: number) {
   );
 }
 
-export function listRuns() {
-  return db().getAllSync<SavedRun>(
-    `SELECT id, started_at AS startedAt, distance_m AS distanceM, moving_ms AS movingMs,
-            point_count AS pointCount, longest_gap_ms AS longestGapMs
-     FROM runs WHERE finished = 1 ORDER BY started_at DESC`,
-  );
+/** Replays a saved run, for its map, splits and pace. */
+export function replay(run: { id: number; autoPause: number }) {
+  return RunTracker.rebuild(loadEvents(run.id), loadPoints(run.id), run.autoPause === 1);
 }
+
+/** Works out a finished run's numbers and records from its saved points, and stores them. */
+export function calculateRun(run: { id: number; autoPause: number }) {
+  const events = loadEvents(run.id);
+  const tracker = replay(run);
+  const end = events[events.length - 1]?.t ?? 0;
+  const d = db();
+  d.withTransactionSync(() => {
+    d.runSync(
+      `UPDATE runs SET finished = 1, distance_m = ?, moving_ms = ?, point_count = ?, longest_gap_ms = ?, calculation = ?
+       WHERE id = ?`,
+      tracker.distanceM, Math.round(tracker.movingMs(end)), tracker.pointCount,
+      Math.round(tracker.gapUntil(end)), CALCULATION, run.id,
+    );
+    d.runSync('DELETE FROM bests WHERE run_id = ?', run.id);
+    for (const distance of config.recordDistances) {
+      const ms = fastest(tracker.path, distance);
+      if (ms !== null) {
+        d.runSync('INSERT INTO bests (run_id, distance, ms) VALUES (?, ?, ?)', run.id, distance, Math.round(ms));
+      }
+    }
+  });
+}
+
+/** Brings runs from earlier versions up to date. */
+export function recalculateOldRuns() {
+  const old = db().getAllSync<{ id: number; autoPause: number }>(
+    'SELECT id, auto_pause AS autoPause FROM runs WHERE finished = 1 AND calculation < ?', CALCULATION,
+  );
+  old.forEach(calculateRun);
+}
+
+// Saved runs
+
+const RUN = `SELECT id, started_at AS startedAt, distance_m AS distanceM, moving_ms AS movingMs, point_count AS pointCount,
+  longest_gap_ms AS longestGapMs, auto_pause AS autoPause, name, notes FROM runs WHERE finished = 1`;
+
+export function listRuns() {
+  return db().getAllSync<SavedRun>(`${RUN} ORDER BY started_at DESC`);
+}
+
+export function getRun(id: number) {
+  return db().getFirstSync<SavedRun>(`${RUN} AND id = ?`, id);
+}
+
+export function describeRun(id: number, name: string, notes: string) {
+  db().runSync('UPDATE runs SET name = ?, notes = ? WHERE id = ?', name.trim() || null, notes.trim() || null, id);
+}
+
+export function deleteRun(id: number) {
+  db().runSync('DELETE FROM runs WHERE id = ?', id);
+}
+
+/** The fastest run for each record distance. */
+export function listRecords() {
+  const d = db();
+  return config.recordDistances
+    .map((distance) =>
+      d.getFirstSync<Best>(
+        `SELECT b.distance, b.ms, b.run_id AS runId, r.started_at AS startedAt FROM bests b
+         JOIN runs r ON r.id = b.run_id WHERE b.distance = ? ORDER BY b.ms, r.started_at LIMIT 1`, distance,
+      ),
+    )
+    .filter((b): b is Best => b !== null);
+}
+
+// Settings
 
 export function getSetting(key: string) {
   return db().getFirstSync<{ value: string }>('SELECT value FROM settings WHERE key = ?', key)?.value ?? null;
@@ -104,4 +192,93 @@ export function getSetting(key: string) {
 
 export function setSetting(key: string, value: string) {
   db().runSync('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)', key, value);
+}
+
+/** On unless you turned it off. */
+export function isOn(key: 'autoPause' | 'voice') {
+  return getSetting(key) !== '0';
+}
+
+export function weeklyGoalKm() {
+  return Number(getSetting('weeklyGoalKm') ?? config.defaultWeeklyGoalKm);
+}
+
+// Backup
+
+type RunBackup = {
+  startedAt: number;
+  autoPause: number;
+  name: string | null;
+  notes: string | null;
+  events: [string, number][];
+  /** t, lat, lon, accuracy, altitude, speed, heading */
+  points: (number | null)[][];
+};
+
+/** All runs as text. Built run by run, because thousands of points add up. */
+export function createBackup() {
+  const runs = listRuns().map((r) => {
+    const run: RunBackup = {
+      startedAt: r.startedAt,
+      autoPause: r.autoPause,
+      name: r.name,
+      notes: r.notes,
+      events: loadEvents(r.id).map((e) => [e.type, e.t]),
+      points: loadPoints(r.id).map((p) => [
+        p.t, round(p.lat, 7), round(p.lon, 7), round(p.acc, 1), round(p.alt, 1), round(p.speed, 2), round(p.heading, 1),
+      ]),
+    };
+    return JSON.stringify(run);
+  });
+  return `{"app":"RunningApp","version":1,"weeklyGoalKm":${weeklyGoalKm()},"runs":[\n${runs.join(',\n')}\n]}`;
+}
+
+function round(n: number | null, digits: number) {
+  return n === null ? null : Number(n.toFixed(digits));
+}
+
+/** Adds the runs from a backup. Runs you already have are left alone. */
+export function restoreBackup(text: string) {
+  let backup: { app?: string; version?: number; weeklyGoalKm?: number; runs?: RunBackup[] };
+  try {
+    backup = JSON.parse(text);
+  } catch {
+    throw new Error('This file isn’t a RunningApp backup.');
+  }
+  if (backup?.app !== 'RunningApp' || !Array.isArray(backup.runs)) {
+    throw new Error('This file isn’t a RunningApp backup.');
+  }
+  if (backup.version !== 1) throw new Error('This backup was made by a newer version of the app.');
+
+  const d = db();
+  const added: { id: number; autoPause: number }[] = [];
+  let skipped = 0;
+  d.withTransactionSync(() => {
+    for (const run of backup.runs!) {
+      if (d.getFirstSync('SELECT id FROM runs WHERE started_at = ?', run.startedAt)) {
+        skipped++;
+        continue;
+      }
+      const autoPause = run.autoPause ? 1 : 0;
+      const id = d.runSync(
+        'INSERT INTO runs (started_at, finished, auto_pause, name, notes) VALUES (?, 1, ?, ?, ?)',
+        run.startedAt, autoPause, run.name ?? null, run.notes ?? null,
+      ).lastInsertRowId;
+      for (const [type, t] of run.events) addEvent(id, { type: type as RunEvent['type'], t });
+      // Many rows per statement: a long backup would take minutes one point at a time.
+      for (let i = 0; i < run.points.length; i += 100) {
+        const rows = run.points.slice(i, i + 100);
+        d.runSync(
+          `INSERT INTO points (run_id, t, lat, lon, acc, alt, speed, heading) VALUES ${rows.map(() => '(?,?,?,?,?,?,?,?)').join(',')}`,
+          rows.flatMap((row) => [id, ...row]),
+        );
+      }
+      added.push({ id, autoPause });
+    }
+    if (backup.weeklyGoalKm && getSetting('weeklyGoalKm') === null) {
+      setSetting('weeklyGoalKm', String(backup.weeklyGoalKm));
+    }
+  });
+  added.forEach(calculateRun);
+  return { added: added.length, skipped };
 }

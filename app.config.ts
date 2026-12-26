@@ -3,7 +3,7 @@ import type { ExpoConfig } from 'expo/config';
 const config: ExpoConfig = {
   name: 'RunningApp',
   slug: 'running-app',
-  version: '0.1.0',
+  version: '0.3.0',
   orientation: 'portrait',
   icon: './assets/icon.png',
   userInterfaceStyle: 'light',
@@ -28,6 +28,7 @@ const config: ExpoConfig = {
   },
   plugins: [
     ['expo-location', { isAndroidForegroundServiceEnabled: true, androidForegroundServiceIcon: './assets/notification.png' }],
+    '@maplibre/maplibre-react-native',
     'expo-sqlite',
     'expo-font',
     'expo-status-bar',

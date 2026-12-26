@@ -1,6 +1,7 @@
 import { Location, LocationAccuracy } from 'expo-location/next';
 import { useEffect, useState } from 'react';
 import { AppState, StyleSheet, Text, View } from 'react-native';
+import { RouteMap } from '../components/RouteMap';
 import { TrackOval } from '../components/TrackOval';
 import { Button, Page, Stat } from '../components/ui';
 import { config } from '../config';
@@ -18,7 +19,13 @@ import {
 } from '../recorder';
 import { colors, fonts } from '../theme';
 
-type Props = { onRuns: () => void; onSetup: () => void; onFinished: (runId: number) => void };
+type Props = {
+  onRuns: () => void;
+  onProgress: () => void;
+  onSettings: () => void;
+  onSetup: () => void;
+  onFinished: (runId: number) => void;
+};
 
 function gpsStatus({ lastPoint, lastPointAt }: RecorderState, now: number) {
   if (!lastPoint || now - lastPointAt > 10_000) return 'Looking for GPS…';
@@ -27,11 +34,12 @@ function gpsStatus({ lastPoint, lastPointAt }: RecorderState, now: number) {
   return acc <= config.maxAccuracyM ? 'GPS is weak' : 'GPS is too weak to measure';
 }
 
-export function RecordScreen({ onRuns, onSetup, onFinished }: Props) {
+export function RecordScreen({ onRuns, onProgress, onSettings, onSetup, onFinished }: Props) {
   const recorder = useRecorder();
   const { status, tracker, notice } = recorder;
   const [now, setNow] = useState(Date.now());
   const [allowed, setAllowed] = useState(true);
+  const [showMap, setShowMap] = useState(false);
 
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 500);
@@ -65,41 +73,63 @@ export function RecordScreen({ onRuns, onSetup, onFinished }: Props) {
   const time = tracker?.movingMs(now) ?? 0;
   const distance = tracker?.distanceM ?? 0;
   const gps = gpsStatus(recorder, now);
+  const autoPaused = status === 'recording' && !!tracker?.isAutoPaused(now);
+  const headline = !allowed
+    ? 'Location is off for this app'
+    : paused
+      ? 'Paused'
+      : idle || gps !== 'GPS ready'
+        ? gps
+        : autoPaused
+          ? 'Paused while you stand still'
+          : 'Recording';
+  const pace = paused || autoPaused ? '–:––' : formatPace(tracker?.currentSpeed(now) ?? null);
 
   return (
     <Page background={paused ? colors.chalk : colors.track}>
       <View style={styles.top}>
         <Text accessibilityLiveRegion="polite" style={[styles.status, { color: fg }]}>
-          {!allowed ? 'Location is off for this app' : paused ? 'Paused' : idle || gps !== 'GPS ready' ? gps : 'Recording'}
+          {headline}
         </Text>
       </View>
 
-      <View style={styles.middle}>
-        <TrackOval progress={(distance % 1000) / 1000} line={fg} highlight={paused ? colors.track : colors.flag}>
-          <Text style={[styles.distance, { color: fg }]}>{formatDistance(distance)}</Text>
-          <Text style={[styles.unit, { color: fg }]}>km</Text>
-        </TrackOval>
-
-        {idle ? (
-          <Text style={[styles.hint, { color: fg }]}>
-            {!allowed
-              ? 'Open Phone setup to allow precise location.'
-              : gps === 'GPS ready'
-                ? 'You can lock the screen during your run.'
-                : 'Wait for “GPS ready” before you start. The first kilometre will be more accurate.'}
-          </Text>
-        ) : (
-          <View style={{ gap: 28 }}>
-            <View style={styles.row}>
-              <Stat value={formatDuration(time)} label="Time" color={fg} size={84} />
-            </View>
-            <View style={styles.row}>
-              <Stat value={paused ? '–:––' : formatPace(tracker?.currentSpeed(now) ?? null)} label="Pace /km" color={fg} />
-              <Stat value={formatPace(averageSpeed(distance, time))} label="Average /km" color={fg} />
-            </View>
+      {!idle && showMap ? (
+        <View style={styles.mapPage}>
+          <View style={styles.row}>
+            <Stat value={formatDistance(distance)} label="km" color={fg} size={40} />
+            <Stat value={formatDuration(time)} label="Time" color={fg} size={40} />
+            <Stat value={pace} label="Pace /km" color={fg} size={40} />
           </View>
-        )}
-      </View>
+          <RouteMap path={tracker?.path ?? []} follow={recorder.lastPoint} />
+        </View>
+      ) : (
+        <View style={styles.middle}>
+          <TrackOval progress={(distance % 1000) / 1000} line={fg} highlight={paused ? colors.track : colors.flag}>
+            <Text style={[styles.distance, { color: fg }]}>{formatDistance(distance)}</Text>
+            <Text style={[styles.unit, { color: fg }]}>km</Text>
+          </TrackOval>
+
+          {idle ? (
+            <Text style={[styles.hint, { color: fg }]}>
+              {!allowed
+                ? 'Open Phone setup to allow precise location.'
+                : gps === 'GPS ready'
+                  ? 'You can lock the screen during your run.'
+                  : 'Wait for “GPS ready” before you start. The first kilometre will be more accurate.'}
+            </Text>
+          ) : (
+            <View style={{ gap: 28 }}>
+              <View style={styles.row}>
+                <Stat value={formatDuration(time)} label="Time" color={fg} size={84} />
+              </View>
+              <View style={styles.row}>
+                <Stat value={pace} label="Pace /km" color={fg} />
+                <Stat value={formatPace(averageSpeed(distance, time))} label="Average /km" color={fg} />
+              </View>
+            </View>
+          )}
+        </View>
+      )}
 
       {notice && (
         <Text accessibilityLiveRegion="polite" style={styles.notice}>
@@ -108,6 +138,9 @@ export function RecordScreen({ onRuns, onSetup, onFinished }: Props) {
       )}
 
       <View style={styles.actions}>
+        {!idle && (
+          <Button kind="text" label={showMap ? 'Show numbers' : 'Show map'} color={fg} onPress={() => setShowMap(!showMap)} />
+        )}
         {idle && (
           <>
             <Button
@@ -119,7 +152,8 @@ export function RecordScreen({ onRuns, onSetup, onFinished }: Props) {
             />
             <View style={styles.links}>
               <Button kind="text" label="Your runs" color={colors.white} onPress={onRuns} />
-              <Button kind="text" label="Phone setup" color={colors.white} onPress={onSetup} />
+              <Button kind="text" label="Progress" color={colors.white} onPress={onProgress} />
+              <Button kind="text" label="Settings" color={colors.white} onPress={onSettings} />
             </View>
           </>
         )}
@@ -148,6 +182,7 @@ const styles = StyleSheet.create({
   top: { minHeight: 32, alignItems: 'center', justifyContent: 'center' },
   status: { fontFamily: fonts.textBold, fontSize: 18 },
   middle: { flex: 1, justifyContent: 'center', gap: 32, paddingHorizontal: 16 },
+  mapPage: { flex: 1, gap: 12, paddingTop: 8 },
   distance: { fontFamily: fonts.number, fontVariant: ['tabular-nums'], fontSize: 104, lineHeight: 104 },
   unit: { fontFamily: fonts.text, fontSize: 18, marginTop: -6 },
   row: { flexDirection: 'row' },

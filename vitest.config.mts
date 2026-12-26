@@ -7,6 +7,7 @@ export default defineConfig({
   resolve: {
     alias: {
       'expo-sqlite': fake('expo-sqlite'),
+      'expo-speech': fake('expo-speech'),
       'expo-location/next': fake('expo-location-next'),
     },
   },
