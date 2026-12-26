@@ -74,7 +74,7 @@ async function answer(command: Command, heard: string): Promise<string> {
       if (!list) return `No playlist sounds like ${wanted}. You have ${names}.`;
       const songs = findAgain(list.songs, await library());
       if (!songs.length) return `No songs found for ${list.name}.`;
-      await playSongs(songs);
+      await playSongs(songs, 0, list.id);
       return `Playing ${list.name}.`;
     }
     case 'earLeft':

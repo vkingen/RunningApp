@@ -5,12 +5,14 @@ import { themed, useLook } from '../theme';
 
 type Icon = 'play' | 'pause' | 'next' | 'previous';
 
-export function IconButton({ icon, label, color, onPress, size = 28 }: {
+export function IconButton({ icon, label, color, onPress, size = 28, box = 48 }: {
   icon: Icon;
   label: string;
   color: string;
   onPress: () => void;
   size?: number;
+  /** How big the area is that you can tap */
+  box?: number;
 }) {
   return (
     <Pressable
@@ -18,7 +20,7 @@ export function IconButton({ icon, label, color, onPress, size = 28 }: {
       accessibilityLabel={label}
       onPress={onPress}
       style={({ pressed }) => [
-        { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
+        { width: box, height: box, alignItems: 'center', justifyContent: 'center' },
         pressed && { opacity: 0.5 },
       ]}
     >

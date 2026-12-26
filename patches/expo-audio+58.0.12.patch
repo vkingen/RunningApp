@@ -1,22 +1,82 @@
 diff --git a/node_modules/expo-audio/android/src/main/java/expo/modules/audio/AudioModule.kt b/node_modules/expo-audio/android/src/main/java/expo/modules/audio/AudioModule.kt
-index 6c81fce..1a1c12b 100644
+index 6c81fce..24146f1 100644
 --- a/node_modules/expo-audio/android/src/main/java/expo/modules/audio/AudioModule.kt
 +++ b/node_modules/expo-audio/android/src/main/java/expo/modules/audio/AudioModule.kt
-@@ -390,6 +390,13 @@ class AudioModule : Module() {
+@@ -88,6 +88,8 @@ class AudioModule : Module() {
+   private var audioFocusRequest: AudioFocusRequest? = null
+   private var focusRequestRegistered = false
+   private var registeredAudioFocusGain: Int? = null
++  private var listeningForSpeech = false
++  private var focusLostWhileListening = false
+   private var shouldRefreshFocusOnGain = false
+   private val audioSessionActivityKeepers = mutableSetOf<String>()
+   private val audioFocusChangeListener = AudioManager.OnAudioFocusChangeListener { focusChange ->
+@@ -95,6 +97,11 @@ class AudioModule : Module() {
+       if (!focusRequestRegistered) {
+         return@launch
+       }
++      if (listeningForSpeech) {
++        // Play on under the recogniser. If it was something else, like a phone call, that shows afterwards.
++        focusLostWhileListening = focusChange != AudioManager.AUDIOFOCUS_GAIN
++        return@launch
++      }
+       when (focusChange) {
+         AudioManager.AUDIOFOCUS_LOSS -> {
+           releaseAudioFocus()
+@@ -184,6 +191,26 @@ class AudioModule : Module() {
+     }
+   }
+ 
++  /** After listening. Another app that still needs the sound, such as a phone call, refuses, and then the music stops. */
++  private fun takeFocusBack() {
++    val playing = allPlayables.filter { it.isPlaying }.toList()
++    releaseAudioFocus()
++    if (playing.isEmpty()) {
++      return
++    }
++    when (requestAudioFocus()) {
++      AudioFocusResult.GRANTED, AudioFocusResult.NOT_REQUESTED -> Unit
++      AudioFocusResult.DELAYED -> playing.forEach { playable ->
++        playable.isPaused = true
++        playable.pause()
++      }
++      AudioFocusResult.FAILED -> playing.forEach { playable ->
++        playable.isPaused = false
++        playable.pause()
++      }
++    }
++  }
++
+   private fun releaseAudioFocusIfUnused() {
+     if (!focusRequestRegistered || audioSessionActivityKeepers.isNotEmpty()) {
+       return
+@@ -390,6 +417,25 @@ class AudioModule : Module() {
    override fun definition() = ModuleDefinition {
      Name("ExpoAudio")
  
 +    Events("headsetPress")
 +
-+    Function("setHeadset") { mode: String ->
-+      HeadsetButtons.onPress = { button -> sendEvent("headsetPress", mapOf("button" to button)) }
-+      HeadsetButtons.mode = mode
++    Function("setHeadset") { on: Boolean ->
++      HeadsetButtons.onPress = { button, hold -> sendEvent("headsetPress", mapOf("button" to button, "hold" to hold)) }
++      HeadsetButtons.on = on
++    }
++
++    // Added for RunningApp: speech recognition takes over the sound for a moment. The music should go on softly.
++    Function("setListening") { on: Boolean ->
++      appContext.mainQueue.launch {
++        listeningForSpeech = on
++        if (!on && focusLostWhileListening) {
++          focusLostWhileListening = false
++          takeFocusBack()
++        }
++      }
++      Unit
 +    }
 +
      OnCreate {
        audioManager = appContext.reactContext?.getSystemService(Context.AUDIO_SERVICE) as AudioManager
        context.registerReceiver(ringerModeReceiver, IntentFilter(AudioManager.RINGER_MODE_CHANGED_ACTION))
-@@ -1041,6 +1048,10 @@ class AudioModule : Module() {
+@@ -1041,6 +1087,10 @@ class AudioModule : Module() {
          }
        }
  
@@ -124,10 +184,10 @@ index 0000000..7784304
 +}
 diff --git a/node_modules/expo-audio/android/src/main/java/expo/modules/audio/HeadsetButtons.kt b/node_modules/expo-audio/android/src/main/java/expo/modules/audio/HeadsetButtons.kt
 new file mode 100644
-index 0000000..ec972c2
+index 0000000..196ddbc
 --- /dev/null
 +++ b/node_modules/expo-audio/android/src/main/java/expo/modules/audio/HeadsetButtons.kt
-@@ -0,0 +1,39 @@
+@@ -0,0 +1,44 @@
 +package expo.modules.audio
 +
 +import android.content.Intent
@@ -135,18 +195,19 @@ index 0000000..ec972c2
 +import android.view.KeyEvent
 +
 +/**
-+ * Added for RunningApp: lets one headphone button do something else than control the music.
-+ * `mode` is "off", "any", "playPause", "next" or "previous". Other buttons keep working as usual.
++ * Added for RunningApp: hands the headphone buttons to the app, which decides what each one does.
++ * While `on` is false they control the music as usual.
 + */
 +object HeadsetButtons {
 +  @Volatile
-+  var mode: String = "off"
++  var on: Boolean = false
 +
 +  @Volatile
-+  var onPress: ((String) -> Unit)? = null
++  var onPress: ((String, Boolean) -> Unit)? = null
 +
 +  /** True when the press was ours, so the player should ignore it. */
 +  fun handle(intent: Intent?): Boolean {
++    if (!on) return false
 +    @Suppress("DEPRECATION")
 +    val key = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
 +      intent?.getParcelableExtra(Intent.EXTRA_KEY_EVENT, KeyEvent::class.java)
@@ -158,12 +219,16 @@ index 0000000..ec972c2
 +      KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
 +      KeyEvent.KEYCODE_MEDIA_PLAY,
 +      KeyEvent.KEYCODE_MEDIA_PAUSE -> "playPause"
-+      KeyEvent.KEYCODE_MEDIA_NEXT -> "next"
-+      KeyEvent.KEYCODE_MEDIA_PREVIOUS -> "previous"
++      // Many headphones send these two while you hold next or previous.
++      KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> "next"
++      KeyEvent.KEYCODE_MEDIA_PREVIOUS, KeyEvent.KEYCODE_MEDIA_REWIND -> "previous"
 +      else -> return false
 +    }
-+    if (mode != "any" && mode != button) return false
-+    if (key.action == KeyEvent.ACTION_DOWN && key.repeatCount == 0) onPress?.invoke(button)
++    val winding = key.keyCode == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD || key.keyCode == KeyEvent.KEYCODE_MEDIA_REWIND
++    if (key.action == KeyEvent.ACTION_DOWN) {
++      // Android repeats a key that stays down. The first repeat means it is being held.
++      if (key.repeatCount == 0) onPress?.invoke(button, winding) else if (key.repeatCount == 1 && !winding) onPress?.invoke(button, true)
++    }
 +    return true
 +  }
 +}

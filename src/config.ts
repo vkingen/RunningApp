@@ -51,12 +51,12 @@ export const config = {
   searchService: 'https://photon.komoot.io/api/',
   searchBackup: 'https://nominatim.openstreetmap.org/search',
   /** The free services want to know which app is asking. */
-  appName: 'RunningApp/0.8 (personal project; github.com/vkingen/RunningApp)',
+  appName: 'RunningApp/0.9 (personal project; github.com/vkingen/RunningApp)',
 
   /** Daily step goal until you choose your own. */
   defaultStepGoal: 8000,
 
-  /** How loud the music stays while the voice speaks, and while Talk is on (0 to 1). */
+  /** How loud the music stays while the app listens or speaks until you choose, and while Talk is on (0 to 1). */
   musicUnderVoice: 0.2,
   musicWhileTalking: 0.05,
 

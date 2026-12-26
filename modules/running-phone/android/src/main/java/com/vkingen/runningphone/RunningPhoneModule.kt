@@ -1,6 +1,7 @@
 package com.vkingen.runningphone
 
 import android.Manifest
+import android.app.Activity
 import android.app.KeyguardManager
 import android.content.BroadcastReceiver
 import android.content.ContentUris
@@ -52,6 +53,8 @@ class RunningPhoneModule : Module() {
   private var stepListener: SensorEventListener? = null
   private var headset: HeadsetSession? = null
   private var screenWatch: BroadcastReceiver? = null
+  private var deleting: Promise? = null
+  private var deletingUris: List<String> = emptyList()
   private val main = Handler(Looper.getMainLooper())
 
   override fun definition() = ModuleDefinition {
@@ -137,6 +140,20 @@ class RunningPhoneModule : Module() {
       promise.resolve(listSongs())
     }
 
+    /** Deletes music files for good. Android shows its own question first. Gives back the ones that are gone. */
+    AsyncFunction("deleteSongs") { uris: List<String>, promise: Promise ->
+      main.post { deleteSongs(uris, promise) }
+      Unit
+    }
+
+    OnActivityResult { _, payload ->
+      if (payload.requestCode == DELETE_REQUEST) {
+        val gone = if (payload.resultCode == Activity.RESULT_OK) deletingUris else emptyList()
+        deleting?.resolve(gone)
+        deleting = null
+      }
+    }
+
     // Locked screen
 
     /** Keeps the app visible on top of the lock screen, and reports when the screen turns off. */
@@ -157,11 +174,11 @@ class RunningPhoneModule : Module() {
     // Headphones
 
     /**
-     * `mode` is the button that starts a voice command: "off", "any", "playPause", "next" or "previous".
-     * `alone` means no music is loaded, so this module has to catch the buttons itself.
+     * Sends headphone presses to the app. `alone` means no music is loaded, so this module has to catch
+     * the buttons itself; otherwise the music player does.
      */
-    Function("setHeadset") { mode: String, alone: Boolean ->
-      main.post { setHeadset(mode, alone) }
+    Function("setHeadset") { on: Boolean, alone: Boolean ->
+      main.post { setHeadset(on, alone) }
       Unit
     }
 
@@ -204,6 +221,31 @@ class RunningPhoneModule : Module() {
       tts?.shutdown()
       tts = null
     }
+  }
+
+  private fun deleteSongs(uris: List<String>, promise: Promise) {
+    val activity = appContext.currentActivity
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && activity != null) {
+      deleting?.resolve(emptyList<String>())
+      deleting = promise
+      deletingUris = uris
+      try {
+        val request = MediaStore.createDeleteRequest(context.contentResolver, uris.map { Uri.parse(it) })
+        activity.startIntentSenderForResult(request.intentSender, DELETE_REQUEST, null, 0, 0, 0)
+      } catch (e: Exception) {
+        deleting = null
+        promise.reject("E_DELETE", e.message ?: "Couldn't delete", e)
+      }
+      return
+    }
+    // Older phones have no such question. Files made by other apps may be refused there.
+    promise.resolve(uris.filter { uri ->
+      try {
+        context.contentResolver.delete(Uri.parse(uri), null, null) > 0
+      } catch (e: Exception) {
+        false
+      }
+    })
   }
 
   private fun setOverLockScreen(on: Boolean) {
@@ -262,16 +304,18 @@ class RunningPhoneModule : Module() {
     }
   }
 
-  private fun setHeadset(mode: String, alone: Boolean) {
-    if (mode == "off" || !alone) {
+  private fun setHeadset(on: Boolean, alone: Boolean) {
+    if (!on || !alone) {
       headset?.release()
       headset = null
       return
     }
-    val session = headset ?: HeadsetSession(context) { button ->
-      sendEvent("onHeadset", Bundle().apply { putString("button", button) })
+    val session = headset ?: HeadsetSession(context) { button, hold ->
+      sendEvent("onHeadset", Bundle().apply {
+        putString("button", button)
+        putBoolean("hold", hold)
+      })
     }.also { headset = it }
-    session.mode = mode
     session.start()
   }
 
@@ -396,5 +440,9 @@ class RunningPhoneModule : Module() {
 
   private fun finished(id: String) {
     speaking.remove(id)?.resolve(null)
+  }
+
+  private companion object {
+    const val DELETE_REQUEST = 7302
   }
 }

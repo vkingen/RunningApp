@@ -20,6 +20,11 @@ export class FakePlaylist {
     this.index = (this.index + by + this.sources.length) % this.sources.length;
     this.listeners.trackChanged?.({ currentIndex: this.index });
   }
+  remove(at: number) {
+    this.sources = this.sources.filter((_, i) => i !== at);
+    if (at < this.index) this.index--;
+    this.index %= this.sources.length || 1;
+  }
   next() {
     this.go(1);
   }

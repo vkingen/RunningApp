@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { Linking, ScrollView, Text, View } from 'react-native';
 import { LookPicker } from '../components/LookPicker';
-import { Button, Choices, Page, Section, Title, Toggle } from '../components/ui';
+import { Button, Choices, Page, Section, Stepper, Title, Toggle } from '../components/ui';
 import { version } from '../../package.json';
 import { getSetting } from '../db';
 import { pickAndRestore, shareBackup } from '../files';
 import { formatDate } from '../lib/format';
-import { setEar, useMusic, type Ear } from '../music';
+import { quietMusic, setEar, setQuietMusic, useMusic, type Ear } from '../music';
 import { themed } from '../theme';
 import { speak } from '../voice';
 
@@ -16,6 +16,7 @@ export function SettingsScreen({ onBack, onSetup, onVoice }: Props) {
   const styles = useStyles();
   useMusic();
   const ear = (getSetting('ear') ?? 'both') as Ear;
+  const [quiet, setQuiet] = useState(quietMusic);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [lastBackup, setLastBackup] = useState(() => getSetting('lastBackup'));
@@ -66,7 +67,7 @@ export function SettingsScreen({ onBack, onSetup, onVoice }: Props) {
           />
           <Toggle setting="directions" label="Spoken directions" about="Says each turn when you follow a route." />
           <Toggle setting="lit" label="Stay on streets" about="Routes avoid paths through parks and along water, which are often unlit." />
-          <Button kind="outline" label="Voice commands and buttons" onPress={onVoice} />
+          <Button kind="outline" label="Voice and headphones" onPress={onVoice} />
         </Section>
 
         <Section title="Sound in">
@@ -82,6 +83,19 @@ export function SettingsScreen({ onBack, onSetup, onVoice }: Props) {
           <Text style={styles.body}>
             One ear plays the whole song, with both sides mixed together, and leaves the other free for traffic and company.
           </Text>
+        </Section>
+
+        <Section title="Music while the app listens or speaks">
+          <Stepper
+            name="music volume"
+            text={quiet === 0 ? 'Silent' : `${Math.round(quiet * 100)}%`}
+            onChange={(by) => {
+              const next = Math.min(1, Math.max(0, Math.round(quiet * 10 + by) / 10));
+              setQuiet(next);
+              setQuietMusic(next);
+            }}
+          />
+          <Text style={styles.body}>Lower makes it easier for the phone to understand you.</Text>
         </Section>
 
         <Section title="Backup">

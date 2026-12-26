@@ -3,11 +3,11 @@ import type { ExpoConfig } from 'expo/config';
 const config: ExpoConfig = {
   name: 'RunningApp',
   slug: 'running-app',
-  version: '0.8.0',
+  version: '0.9.0',
   orientation: 'portrait',
   icon: './assets/icon.png',
   userInterfaceStyle: 'light',
-  backgroundColor: '#DCCBC0',
+  backgroundColor: '#20232C',
   platforms: ['android', 'web'],
   android: {
     // Permanent once the app is on Google Play, so change it before then if you want another name.

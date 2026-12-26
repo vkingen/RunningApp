@@ -1,11 +1,11 @@
+import type { HeadsetButton } from '../lib/gestures';
 import { onStep, pastSteps } from './simulator.web';
 
-export type HeadsetButton = 'playPause' | 'next' | 'previous';
-export type HeadsetMode = 'off' | 'any' | HeadsetButton;
+export type HeadsetPress = { button: HeadsetButton; hold: boolean };
 
 let overLock = false;
-let mode: HeadsetMode = 'off';
-let onHeadset: (e: { button: HeadsetButton }) => void = () => {};
+let caught = false;
+let onHeadset: (e: HeadsetPress) => void = () => {};
 let onScreenOff = () => {};
 
 /** False when a real phone would only show its normal lock screen. */
@@ -15,9 +15,9 @@ export function lockPhone() {
 }
 
 /** False when the button would control the music instead. */
-export function pressHeadset(button: HeadsetButton) {
-  if (mode !== 'any' && mode !== button) return false;
-  onHeadset({ button });
+export function pressHeadset(button: HeadsetButton, hold = false) {
+  if (!caught) return false;
+  onHeadset({ button, hold });
   return true;
 }
 
@@ -34,7 +34,7 @@ function beep(start: boolean) {
 }
 
 /** On the PC our own module catches every button, with or without music. */
-export const audio = { setHeadset: (_: HeadsetMode) => {}, addListener: (_name: string, _l: (e: { button: HeadsetButton }) => void) => {} };
+export const audio = { setHeadset: (_: boolean) => {}, setListening: (_: boolean) => {}, addListener: (_name: string, _l: (e: HeadsetPress) => void) => {} };
 
 /** PC version only: pretend steps, and the browser's own voice. */
 export const phone = {
@@ -46,6 +46,8 @@ export const phone = {
   startLiveSteps: () => true,
   stopLiveSteps: () => {},
   listSongs: async () => [],
+  // A browser can't delete your files.
+  deleteSongs: async (_uris: string[]): Promise<string[]> => [],
   speak: (text: string, _pan: number) =>
     new Promise<void>((resolve) => {
       const say = new SpeechSynthesisUtterance(text);
@@ -60,7 +62,7 @@ export const phone = {
   setOverLockScreen: (on: boolean) => void (overLock = on),
   unlock: async () => true,
   openLockScreenPermission: () => window.alert('On a Xiaomi phone, this opens the app’s permissions.'),
-  setHeadset: (m: HeadsetMode, _alone: boolean) => void (mode = m),
+  setHeadset: (on: boolean, _alone: boolean) => void (caught = on),
   setMicrophoneReady: (_on: boolean) => {},
   beep,
   wait: (ms: number) => new Promise<void>((r) => setTimeout(r, ms)),

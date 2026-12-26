@@ -35,7 +35,7 @@ function Group({ list }: { list: Look[] }) {
               <Text style={{ fontFamily: l.fonts.number, fontSize: 46 * l.fonts.scale, lineHeight: 50, color: l.colors.ink }}>
                 5.24
               </Text>
-              <View style={[styles.stripe, { borderRadius: l.radius }, buttonLook(l, 'solid', l.design !== 'classic', l.colors.accent, l.colors.onAccent).box, l.design === 'words' && { height: 0 }]} />
+              <View style={[styles.stripe, { borderRadius: l.radius }, buttonLook(l, 'solid', l.colors.accent, l.colors.onAccent).box]} />
             </View>
           </View>
           <Text style={styles.name}>{l.name}</Text>

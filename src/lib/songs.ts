@@ -56,6 +56,9 @@ export function folders(songs: Song[]): Folder[] {
     });
 }
 
+/** The same file on the phone. */
+export const samePlace = (a: Song, b: Song) => a.file === b.file && a.folder === b.folder;
+
 /** Adds songs that aren't in the list yet. */
 export function addSongs(list: Song[], more: Song[]) {
   const have = new Set(list.map((s) => s.uri));

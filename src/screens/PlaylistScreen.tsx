@@ -8,6 +8,7 @@ import { addSongs, findAgain, folders, search, shuffled, type Song } from '../li
 import { loadLibrary, useLibrary } from '../library';
 import { playSongs, useMusic } from '../music';
 import { confirmDelete } from '../platform/files';
+import { forget, removeFromPlaylist } from '../removed';
 import { themed, useLook } from '../theme';
 
 type Props = { id: number; onBack: () => void; onAdd: () => void };
@@ -34,7 +35,7 @@ export function PlaylistScreen({ id, onBack, onAdd }: Props) {
   const missing = library ? list.songs.length - here.length : 0;
   const total = list.songs.reduce((sum, s) => sum + (s.duration ?? 0), 0);
   const play = (songs: Song[], from = 0) => {
-    if (songs.length) playSongs(songs, from);
+    if (songs.length) playSongs(songs, from, id);
     else setMessage(library ? 'None of these songs are on this device any more.' : 'Open Music first, so the app can find your songs.');
   };
   const swap = (i: number) => {
@@ -89,7 +90,11 @@ export function PlaylistScreen({ id, onBack, onAdd }: Props) {
                 kind="text"
                 label="✕"
                 accessibilityLabel={`Remove ${item.title}`}
-                onPress={() => change({ songs: list.songs.filter((s) => s !== item) })}
+                onPress={() => {
+                  removeFromPlaylist(id, item);
+                  setList(getPlaylist(id));
+                  setMessage(`Removed ${item.title}. It’s kept under Music, Playlists, Removed songs.`);
+                }}
               />
             </Row>
           )}
@@ -203,6 +208,8 @@ export function AddMusicScreen({ id, onBack }: { id: number; onBack: () => void 
             label={`Add ${count(chosen.length)}`}
             onPress={() => {
               if (list) updatePlaylist({ ...list, songs: addSongs(list.songs, chosen) });
+              // Chosen again, so it no longer waits to be deleted.
+              forget(chosen);
               onBack();
             }}
           />

@@ -2,11 +2,12 @@ import { useState, type ReactNode } from 'react';
 import { Pressable, Switch, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Backdrop } from '../designs/Backdrop';
-import { buttonLook, choiceLook, raised, sectionLook } from '../designs/surfaces';
+import { buttonLook, choiceLook, sectionLook } from '../designs/surfaces';
 import { isOn, setSetting, type Switch as Setting } from '../db';
 import { themed, useLook } from '../theme';
 
-export function Page({ background, children }: { background?: string; children: ReactNode }) {
+/** `open` pages are mostly empty, so the background may show off a little. */
+export function Page({ background, open = false, children }: { background?: string; open?: boolean; children: ReactNode }) {
   const { colors, design } = useLook();
   const insets = useSafeAreaInsets();
   return (
@@ -18,7 +19,7 @@ export function Page({ background, children }: { background?: string; children: 
         paddingBottom: insets.bottom + 16,
       }}
     >
-      {design === 'glass' && <Backdrop />}
+      {design === 'nightfall' && <Backdrop calm={!open} />}
       {children}
     </View>
   );
@@ -48,7 +49,7 @@ export function Button({
   const styles = useStyles();
   const look = useLook();
   const color = chosen ?? look.colors.accent;
-  const dressed = kind === 'text' ? null : buttonLook(look, kind, big, color, chosenText ?? look.colors.onAccent);
+  const dressed = kind === 'text' ? null : buttonLook(look, kind, color, chosenText ?? look.colors.onAccent);
   return (
     <Pressable
       accessibilityRole="button"
@@ -186,7 +187,7 @@ export function Stepper({ text, name, onChange }: { text: string; name: string; 
 const useStyles = themed((look) => {
   const { colors, fonts, radius, design } = look;
   return {
-  title: { fontFamily: fonts.number, fontSize: 48 * fonts.scale, color: colors.accent, marginBottom: design === 'tiles' || design === 'glass' ? 12 : 0 },
+  title: { fontFamily: fonts.number, fontSize: 48 * fonts.scale, color: colors.accent, marginBottom: design === 'classic' || design === 'dial' ? 0 : 12 },
   section: sectionLook(look),
   sectionTitle: { fontFamily: fonts.textBold, fontSize: 20, color: colors.ink },
   button: { minHeight: 56, borderRadius: radius, paddingHorizontal: 24, alignItems: 'center', justifyContent: 'center' },
@@ -197,11 +198,11 @@ const useStyles = themed((look) => {
   toggle: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingVertical: 4 },
   toggleLabel: { fontFamily: fonts.textBold, fontSize: 17, color: colors.ink },
   toggleAbout: { fontFamily: fonts.text, fontSize: 16, lineHeight: 23, color: colors.soft },
-  choices: { flexDirection: 'row', flexWrap: 'wrap', gap: design === 'soft' ? 12 : 8 },
+  choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   choice: { minHeight: 44, borderRadius: Math.min(radius, 22), borderWidth: 1.5, borderColor: colors.line, paddingHorizontal: 14, justifyContent: 'center' },
   choiceText: { fontFamily: fonts.textBold, fontSize: 16, color: colors.ink },
   stepper: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 16 },
-  step: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', ...(design === 'soft' ? raised(look) : { borderWidth: 2, borderColor: colors.accent }) },
+  step: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: colors.accent },
   stepText: { fontFamily: fonts.textBold, fontSize: 24, lineHeight: 28, color: colors.accent },
   stepValue: { fontFamily: fonts.textBold, fontSize: 20, color: colors.ink, minWidth: 90, textAlign: 'center', fontVariant: ['tabular-nums'] },
   };

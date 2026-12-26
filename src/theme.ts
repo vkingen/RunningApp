@@ -35,7 +35,7 @@ export type Look = {
   extra: { a: string; b: string; c: string; d: string };
 };
 
-export type Design = 'classic' | 'soft' | 'tiles' | 'glass' | 'words' | 'bands' | 'outline';
+export type Design = 'classic' | 'mint' | 'amber' | 'nightfall' | 'plum' | 'dial' | 'lilac';
 
 const condensed = { number: 'BarlowCondensed_600SemiBold', text: 'Barlow_500Medium', textBold: 'Barlow_600SemiBold', scale: 1 };
 const geometric = { number: 'Jost_400Regular', text: 'Jost_400Regular', textBold: 'Jost_500Medium', scale: 0.8 };
@@ -45,98 +45,100 @@ const plain = { design: 'classic' as const, extra: { a: '', b: '', c: '', d: '' 
 
 export const looks: Look[] = [
   {
-    id: 'soft',
-    name: 'Soft',
-    about: 'Raised and pressed-in shapes in warm clay.',
-    dark: false,
+    id: 'mint',
+    name: 'Mint',
+    about: 'Your route draws itself. The main button sits in the corner.',
+    dark: true,
     colors: {
-      bg: '#DCCBC0', ink: '#432D25', soft: '#6B5045', line: '#C4AFA2',
-      accent: '#B83F18', onAccent: '#FFF1E8', field: '#E6D7CD', danger: '#9B1C1C',
-    },
-    fonts: { number: 'Gabarito_600SemiBold', text: 'Gabarito_400Regular', textBold: 'Gabarito_600SemiBold', scale: 0.84 },
-    dial: 'line',
-    radius: 32,
-    design: 'soft',
-    // light and dark edge, face of a raised shape, bottom of a pressed one
-    extra: { a: '#F8EADF', b: '#B39F93', c: '#DFCEC3', d: '#D5C3B7' },
-  },
-  {
-    id: 'tiles',
-    name: 'Tiles',
-    about: 'Everything is a block. Bigger is more important.',
-    dark: false,
-    colors: {
-      bg: '#D3DAC6', ink: '#222B1C', soft: '#4F5B45', line: '#B9C4A8',
-      accent: '#27331F', onAccent: '#E4E9D9', field: '#E4E9D9', danger: '#9B2318',
+      bg: '#20232C', ink: '#E8EEEC', soft: '#A3ABB6', line: '#3B414E',
+      accent: '#5FE3C4', onAccent: '#13211E', field: '#2A2F3B', danger: '#FF9F96',
     },
     fonts: { number: 'Onest_600SemiBold', text: 'Onest_500Medium', textBold: 'Onest_600SemiBold', scale: 0.78 },
-    dial: 'bar',
-    radius: 24,
-    design: 'tiles',
-    // main button, second green, dark block, spare
-    extra: { a: '#F0B63F', b: '#B7C4A2', c: '#27331F', d: '#E4E9D9' },
+    dial: 'line',
+    radius: 18,
+    design: 'mint',
+    // card, lighter card, street lines, spare
+    extra: { a: '#2A2F3B', b: '#363C4A', c: '#323845', d: '#13211E' },
   },
   {
-    id: 'glass',
-    name: 'Glass',
-    about: 'See-through panels over warm colour.',
+    id: 'amber',
+    name: 'Amber',
+    about: 'Two panels with the voice button where they meet.',
     dark: true,
     colors: {
-      bg: '#5A2438', ink: '#FFF1E0', soft: '#F0D3C4', line: '#8E5A63',
-      accent: '#FFE9D0', onAccent: '#4B1D30', field: '#754050', danger: '#FFC1B5',
+      bg: '#171721', ink: '#F1EEE4', soft: '#A9A7B0', line: '#3A3A44',
+      accent: '#FFC212', onAccent: '#1B1710', field: '#1F222B', danger: '#FF9F96',
+    },
+    fonts: { number: 'Gabarito_600SemiBold', text: 'Gabarito_400Regular', textBold: 'Gabarito_600SemiBold', scale: 0.84 },
+    dial: 'bar',
+    radius: 16,
+    design: 'amber',
+    // panel, raised part, edge, spare
+    extra: { a: '#1F222B', b: '#2D2D32', c: '#40404A', d: '#1B1710' },
+  },
+  {
+    id: 'nightfall',
+    name: 'Nightfall',
+    about: 'Night sky into warm sand, with thin numbers.',
+    dark: true,
+    colors: {
+      bg: '#262A36', ink: '#F4E6D6', soft: '#C9BBAE', line: '#4A4D5C',
+      accent: '#E6B78E', onAccent: '#2A211B', field: '#333746', danger: '#FFB0A3',
+    },
+    fonts: { number: 'Jost_300Light', text: 'Jost_400Regular', textBold: 'Jost_500Medium', scale: 0.86 },
+    dial: 'line',
+    radius: 40,
+    design: 'nightfall',
+    // dark pill, top, middle and bottom of the sky
+    extra: { a: '#1B1E27', b: '#232734', c: '#57505A', d: '#D9A97C' },
+  },
+  {
+    id: 'plum',
+    name: 'Plum',
+    about: 'One lavender card, and a list with the next step lit up.',
+    dark: true,
+    colors: {
+      bg: '#2A2438', ink: '#EEEBF4', soft: '#BBB3CB', line: '#4C4363',
+      accent: '#DBD8E3', onAccent: '#2A2438', field: '#352F44', danger: '#FFA9A9',
     },
     fonts: { number: 'FamiljenGrotesk_600SemiBold', text: 'FamiljenGrotesk_500Medium', textBold: 'FamiljenGrotesk_600SemiBold', scale: 0.84 },
-    dial: 'line',
-    radius: 40,
-    design: 'glass',
-    // three glows and the panel
-    extra: { a: '#D9772C', b: '#B83556', c: '#35173A', d: 'rgba(255,233,208,0.16)' },
+    dial: 'bar',
+    radius: 20,
+    design: 'plum',
+    // card, row, lit row, darker card
+    extra: { a: '#DBD8E3', b: '#352F44', c: '#5C5470', d: '#221D2E' },
   },
   {
-    id: 'words',
-    name: 'Words',
-    about: 'Hardly any boxes. The words are the buttons.',
+    id: 'dial',
+    name: 'Dial',
+    about: 'A big gauge on sand. Easy to read in the sun.',
     dark: false,
     colors: {
-      bg: '#C9CBBB', ink: '#1C1D18', soft: '#4B4D42', line: '#A9AC9A',
-      accent: '#B32A17', onAccent: '#F3F3E6', field: '#D8DACC', danger: '#B32A17',
+      bg: '#E0BF9F', ink: '#23262F', soft: '#574A40', line: '#C09F80',
+      accent: '#23262F', onAccent: '#F3DEC8', field: '#EBD2B8', danger: '#8F1D14',
     },
-    fonts: { number: 'BricolageGrotesque_700Bold', text: 'BricolageGrotesque_500Medium', textBold: 'BricolageGrotesque_700Bold', scale: 0.8 },
-    dial: 'bar',
-    radius: 0,
-    design: 'words',
-    extra: { a: '', b: '', c: '', d: '' },
+    fonts: { number: 'Saira_400Regular', text: 'Saira_400Regular', textBold: 'Saira_500Medium', scale: 0.8 },
+    dial: 'line',
+    radius: 14,
+    design: 'dial',
+    // filled part, quiet ticks, needle, spare
+    extra: { a: '#EBD2B8', b: '#B08F71', c: '#9A3B12', d: '#F3DEC8' },
   },
   {
-    id: 'bands',
-    name: 'Bands',
-    about: 'Full-width strips of colour that are easy to hit.',
+    id: 'lilac',
+    name: 'Lilac',
+    about: 'Dark numbers on pale lilac, buttons in a dark sheet below.',
     dark: false,
     colors: {
-      bg: '#F3D27A', ink: '#3A1230', soft: '#6A3F55', line: '#D9B355',
-      accent: '#3A1230', onAccent: '#F6C3CF', field: '#F9E3A8', danger: '#9B1C1C',
+      bg: '#DBD8E3', ink: '#2A2438', soft: '#575070', line: '#BFB9CE',
+      accent: '#352F44', onAccent: '#EEEBF4', field: '#E9E7EF', danger: '#97203A',
     },
-    fonts: { number: 'Archivo_700Bold', text: 'Archivo_500Medium', textBold: 'Archivo_700Bold', scale: 0.78 },
+    fonts: { number: 'Manrope_700Bold', text: 'Manrope_500Medium', textBold: 'Manrope_700Bold', scale: 0.72 },
     dial: 'bar',
-    radius: 0,
-    design: 'bands',
-    // coral, pink, olive, deep yellow
-    extra: { a: '#F27A5E', b: '#E8A9B8', c: '#9BA94A', d: '#E6B045' },
-  },
-  {
-    id: 'outline',
-    name: 'Outline',
-    about: 'Thin lines on near-black.',
-    dark: true,
-    colors: {
-      bg: '#171A15', ink: '#DFE3CF', soft: '#A5AA98', line: '#4B5045',
-      accent: '#C9F04D', onAccent: '#171A15', field: '#20241D', danger: '#FF9C8F',
-    },
-    fonts: { number: 'Saira_300Light', text: 'Saira_400Regular', textBold: 'Saira_500Medium', scale: 0.84 },
-    dial: 'line',
-    radius: 40,
-    design: 'outline',
-    extra: { a: '', b: '', c: '', d: '' },
+    radius: 24,
+    design: 'lilac',
+    // sheet, part of the sheet, light on the sheet, quiet on the sheet
+    extra: { a: '#2A2438', b: '#3D3551', c: '#DBD8E3', d: '#B7AFC9' },
   },
   {
     id: 'fog',

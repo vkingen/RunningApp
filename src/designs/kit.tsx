@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Pressable, Text, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
+import { Pressable, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { useLook } from '../theme';
 import type { Run } from '../useRun';
@@ -43,7 +43,7 @@ export function Small({ children, color, size = 16, bold = false, lines, style }
   );
 }
 
-export type IconName = 'mic' | 'pause' | 'next' | 'left' | 'right' | 'straight' | 'route' | 'map' | 'talk' | 'music' | 'play' | 'stop' | 'steps';
+export type IconName = 'mic' | 'pause' | 'next' | 'left' | 'right' | 'straight' | 'route' | 'map' | 'talk' | 'music' | 'play' | 'stop' | 'steps' | 'runs' | 'goals' | 'settings' | 'go' | 'clock' | 'pace';
 
 export function Icon({ name, size, color, thin = false }: { name: IconName; size: number; color: string; thin?: boolean }) {
   const w = thin ? 1.3 : 2;
@@ -79,6 +79,23 @@ export function Icon({ name, size, color, thin = false }: { name: IconName; size
           <Circle cx={16.5} cy={16} r={2.5} {...solid} />
         </>
       )}
+      {name === 'runs' && <Path d="M4 6h16M4 12h16M4 18h10" {...line} />}
+      {name === 'goals' && <Path d="M6 21V4h12l-3 4.5 3 4.5H6" {...line} />}
+      {name === 'settings' && (
+        <>
+          <Path d="M4 8h8M18 8h2M4 16h2M12 16h8" {...line} />
+          <Circle cx={15} cy={8} r={2.6} {...line} />
+          <Circle cx={9} cy={16} r={2.6} {...line} />
+        </>
+      )}
+      {name === 'go' && <Path d="M4 12h16M14 6l6 6-6 6" {...line} />}
+      {name === 'clock' && (
+        <>
+          <Circle cx={12} cy={12} r={8.5} {...line} />
+          <Path d="M12 7v5l3.5 2" {...line} />
+        </>
+      )}
+      {name === 'pace' && <Path d="M4 17a8.5 8.5 0 1 1 16 0M12 15l4-5" {...line} />}
       {name === 'steps' && <Path d="M4 19h5v-5h5V9h5V4" {...line} />}
     </Svg>
   );
@@ -103,8 +120,36 @@ export function smallActions(run: Run): { label: string; icon: IconName; onPress
 }
 
 /** Places to go before a run. */
-export const places = (run: Run) => [
-  { label: 'Runs', onPress: run.onRuns },
-  { label: 'Goals', onPress: run.onGoals },
-  { label: 'Settings', onPress: run.onSettings },
+export const places = (run: Run): { label: string; icon: IconName; onPress: () => void }[] => [
+  { label: 'Runs', icon: 'runs', onPress: run.onRuns },
+  { label: 'Goals', icon: 'goals', onPress: run.onGoals },
+  { label: 'Settings', icon: 'settings', onPress: run.onSettings },
 ];
+
+/** Things you can sort out before a run. */
+export const choices = (run: Run): { label: string; side: string; icon: IconName; onPress: () => void }[] => [
+  { label: 'Route', side: run.route?.name ?? 'Plan one', icon: 'route', onPress: run.onRoute },
+  { label: 'Music', side: run.song?.title ?? 'Pick some', icon: 'music', onPress: run.onMusic },
+  { label: 'Steps', side: run.steps.today ? `${run.steps.today} today` : 'Turn on', icon: 'steps', onPress: run.onSteps },
+];
+
+/** Pause during a run; Resume and Finish after that. */
+export function mainAction(run: Run): { label: string; icon: IconName; onPress: () => void } {
+  if (run.idle) return { label: run.startLabel, icon: 'play', onPress: run.start };
+  return run.paused ? { label: 'Resume', icon: 'play', onPress: run.resume } : { label: 'Pause', icon: 'pause', onPress: run.pause };
+}
+
+/** The line to read first: a message, a turn, or how the GPS is doing. */
+export function Banner({ run, color, size = 21, style }: { run: Run; color: string; size?: number; style?: StyleProp<ViewStyle> }) {
+  const top = banner(run);
+  if (!top) return null;
+  return (
+    <Pressable accessibilityRole="button" accessibilityHint="Shows the map" onPress={run.toggleMap} style={[{ flexDirection: 'row', alignItems: 'center', gap: 12 }, style]}>
+      {top.icon && <Icon name={top.icon} size={32} color={color} />}
+      <View style={{ flex: 1 }} accessibilityLiveRegion="polite">
+        <Small bold size={size} color={color} lines={2}>{top.big}</Small>
+        {top.small && <Small size={16} color={color} lines={1}>{top.small}</Small>}
+      </View>
+    </Pressable>
+  );
+}

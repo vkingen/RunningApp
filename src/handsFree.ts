@@ -2,26 +2,24 @@ import { useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 import { getSetting, isOn, setSetting } from './db';
 import { allowListening, getListening, listen } from './listening';
-import { getMusic, onMusicChange } from './music';
-import { audio, phone, type HeadsetButton } from './platform/phone';
+import { gestureReader, gestures, isNormal, normal, readMap, uses, type HeadsetAction, type HeadsetButton, type HeadsetMap, type Slot } from './lib/gestures';
+import { getMusic, nextSong, onMusicChange, previousSong, setTalking, togglePlay } from './music';
+import { audio, phone } from './platform/phone';
 import { getRecorder, onRecorderChange } from './recorder';
 
 /**
- * Two ways to give a voice command without looking: a big button over the lock screen, and a button on your
- * headphones. Both work during a run and on the test page, and are off the rest of the time.
+ * Controls you can use without looking: a big button over the lock screen, and the buttons on your
+ * headphones. What each headphone press does is one table (see lib/gestures.ts), chosen on the Voice page.
  */
-export type HeadsetChoice = 'off' | HeadsetButton;
-
 type HandsFree = {
   /** The phone was locked, so the big button is showing. */
   armed: boolean;
-  headset: HeadsetChoice;
-  /** The last headphone button that reached the app */
-  pressed: HeadsetButton | null;
-  presses: number;
+  headset: HeadsetMap;
+  /** The last headphone press that reached the app */
+  pressed: Slot | null;
 };
 
-let state: HandsFree = { armed: false, headset: 'off', pressed: null, presses: 0 };
+let state: HandsFree = { armed: false, headset: normal, pressed: null };
 let testing = false;
 let started = false;
 let applied = '';
@@ -44,10 +42,10 @@ export const useHandsFree = () =>
 export function startHandsFree() {
   if (started) return;
   started = true;
-  set({ headset: (getSetting('headset') as HeadsetChoice | null) ?? 'off' });
+  set({ headset: readMap(getSetting('headsetMap'), getSetting('headset')) });
   // With music loaded the music player gets the buttons, otherwise our own module does.
-  audio.addListener('headsetPress', (e) => onPress(e.button));
-  phone.addListener('onHeadset', (e) => onPress(e.button));
+  audio.addListener('headsetPress', (e) => read(e.button, e.hold));
+  phone.addListener('onHeadset', (e) => read(e.button, e.hold));
   phone.addListener('onScreenOff', () => set({ armed: true }));
   onMusicChange(() => sync());
   onRecorderChange(() => sync());
@@ -56,26 +54,49 @@ export function startHandsFree() {
   sync();
 }
 
+const running = () => getRecorder().status !== 'idle';
+
 /** Tells Android what we want, but only when that changed. */
 export function sync(again = false) {
-  const active = testing || getRecorder().status !== 'idle';
-  const over = active && isOn('lockButton');
-  const mode = !active ? 'off' : testing ? 'any' : state.headset;
+  const active = testing || running();
   const alone = getMusic().queue.length === 0;
-  const microphone = active && state.headset !== 'off';
-  const next = [over, mode, alone, microphone].join();
+  const speech = uses(state.headset, 'speak');
+  const over = active && isOn('lockButton');
+  // Unless you changed something, Android's own handling is fine. Without music only speech is left to do.
+  const headset = testing || (alone ? active && speech : !isNormal(state.headset));
+  const microphone = active && speech;
+  const next = [over, headset, alone, microphone].join();
   if (next === applied && !(again && microphone)) return;
   applied = next;
   phone.setOverLockScreen(over);
-  audio.setHeadset(alone ? 'off' : mode);
-  phone.setHeadset(mode, alone);
+  audio.setHeadset(headset && !alone);
+  phone.setHeadset(headset, alone);
   phone.setMicrophoneReady(microphone);
   if (!over && state.armed) set({ armed: false });
 }
 
-function onPress(button: HeadsetButton) {
-  set({ pressed: button, presses: button === state.pressed ? state.presses + 1 : 1 });
-  if (button === state.headset) press();
+const read = gestureReader({
+  // The test page shows every kind of press, also the ones that do nothing.
+  used: (button) => gestures.map((g) => g.id).filter((g) => testing || state.headset[`${button}.${g}`] !== 'none'),
+  wait: (ms) => phone.wait(ms),
+  onGesture: (button, gesture) => {
+    const slot: Slot = `${button}.${gesture}`;
+    set({ pressed: slot });
+    act(state.headset[slot], button);
+  },
+});
+
+function act(action: HeadsetAction, button: HeadsetButton) {
+  if (action === 'speak') {
+    // Android only lets the app hear you during a run or while it's open. Otherwise the button just does its usual thing.
+    if (testing || running() || AppState.currentState === 'active') press();
+    else act(button, button);
+  }
+  if (!getMusic().queue.length) return;
+  if (action === 'playPause') togglePlay();
+  if (action === 'next') nextSong();
+  if (action === 'previous') previousSong();
+  if (action === 'talk') setTalking(!getMusic().talking);
 }
 
 /** A press without looking: a short tone says it was noticed. */
@@ -92,10 +113,11 @@ export function setTesting(on: boolean) {
 }
 
 /** Returns false when the microphone isn't allowed; the choice is kept, but can't work yet. */
-export async function chooseHeadset(headset: HeadsetChoice) {
-  setSetting('headset', headset);
+export async function chooseHeadset(change: Partial<HeadsetMap>) {
+  const headset = { ...state.headset, ...change };
+  setSetting('headsetMap', JSON.stringify(headset));
   set({ headset });
-  const allowed = headset === 'off' || (await allowListening());
+  const allowed = !uses(headset, 'speak') || (await allowListening());
   sync(true);
   return allowed;
 }

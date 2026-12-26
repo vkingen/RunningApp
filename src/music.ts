@@ -2,7 +2,7 @@ import { createAudioPlaylist, setAudioModeAsync, type AudioPlaylist } from 'expo
 import { useSyncExternalStore } from 'react';
 import { config } from './config';
 import { getSetting, setSetting } from './db';
-import type { Song } from './lib/songs';
+import { samePlace, type Song } from './lib/songs';
 
 /** The music player. Like the recorder it lives outside the screens, so it plays on with the screen locked. */
 export type MusicState = {
@@ -16,6 +16,8 @@ export type MusicState = {
   /** The music is almost off, so you can talk to someone. */
   talking: boolean;
   ear: Ear;
+  /** The playlist these songs come from, if any */
+  from: number | null;
 };
 
 export type Ear = 'both' | 'left' | 'right';
@@ -23,7 +25,7 @@ export type Ear = 'both' | 'left' | 'right';
 /** More than a day of music. Longer lists only make starting slower. */
 const MAX_QUEUE = 500;
 
-const silent = { queue: [] as Song[], index: 0, playing: false, position: 0, duration: 0, error: null as string | null };
+const silent = { queue: [] as Song[], index: 0, playing: false, position: 0, duration: 0, error: null as string | null, from: null as number | null };
 let state: MusicState = { ...silent, talking: false, ear: 'both' };
 const quietFor = new Set<'voice' | 'ears'>();
 let playlist: AudioPlaylist | null = null;
@@ -51,7 +53,7 @@ export function onMusicChange(listener: () => void) {
 const label = (song: Song) => ({ title: song.title, artist: song.artist ?? undefined });
 
 /** Plays the list, starting with song number `start`, and goes round again at the end. */
-export async function playSongs(songs: Song[], start = 0) {
+export async function playSongs(songs: Song[], start = 0, from: number | null = null) {
   if (songs.length === 0) return;
   const queue = [...songs.slice(start), ...songs.slice(0, start)].slice(0, MAX_QUEUE);
   stopMusic();
@@ -63,11 +65,12 @@ export async function playSongs(songs: Song[], start = 0) {
     playlist = list;
     set({ ear: savedEar(), talking: false });
     applySound();
-    set({ ...silent, queue });
+    set({ ...silent, queue, from });
     list.addListener('trackChanged', ({ currentIndex }) => {
       if (playlist !== list) return;
       set({ index: currentIndex, position: 0 });
-      list.updateLockScreenMetadata(label(queue[currentIndex]));
+      const song = state.queue[currentIndex];
+      if (song) list.updateLockScreenMetadata(label(song));
     });
     list.addListener('playlistStatusUpdate', (status) => {
       if (playlist !== list) return;
@@ -123,6 +126,27 @@ export function stopMusic() {
   set(silent);
 }
 
+/** Takes a song out of what is playing now. With `from`, only when that playlist is playing. */
+export function dropSong(song: Song, from?: number) {
+  if (from !== undefined && state.from !== from) return;
+  const at = state.queue.findIndex((s) => samePlace(s, song));
+  if (at < 0) return;
+  if (state.queue.length === 1) return stopMusic();
+  const queue = state.queue.filter((_, i) => i !== at);
+  const index = (at < state.index ? state.index - 1 : state.index) % queue.length;
+  set({ queue, index });
+  playlist?.remove(at);
+  playlist?.updateLockScreenMetadata(label(queue[index]));
+}
+
+/** How loud the music stays while the phone listens or speaks (0 to 1). */
+export const quietMusic = () => Number(getSetting('quietMusic') ?? config.musicUnderVoice);
+
+export function setQuietMusic(volume: number) {
+  setSetting('quietMusic', String(volume));
+  applySound();
+}
+
 /** Turns the music down while the voice speaks or the phone listens, and up again after. */
 export function duck(on: boolean, reason: 'voice' | 'ears' = 'voice') {
   if (on) quietFor.add(reason);
@@ -147,6 +171,6 @@ export function setEar(ear: Ear) {
 /** `setEar` on the player is our own addition, see patches/. The PC version doesn't have it. */
 function applySound() {
   if (!playlist) return;
-  playlist.volume = state.talking ? config.musicWhileTalking : quietFor.size ? config.musicUnderVoice : 1;
+  playlist.volume = state.talking ? Math.min(config.musicWhileTalking, quietFor.size ? quietMusic() : 1) : quietFor.size ? quietMusic() : 1;
   (playlist as { setEar?: (ear: Ear) => void }).setEar?.(savedEar());
 }

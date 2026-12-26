@@ -4,7 +4,7 @@ import { obey } from './commands';
 import { isOn, listPlaylists } from './db';
 import { hints, understandAny, type Command } from './lib/commands';
 import { duck } from './music';
-import { phone } from './platform/phone';
+import { audio, phone } from './platform/phone';
 import { speak } from './voice';
 
 /**
@@ -35,8 +35,11 @@ export const useListening = () =>
   }, getListening, getListening);
 export const getListening = () => state;
 
-/** Asks for the microphone if needed. */
-export const allowListening = async () => (await Ears.requestPermissionsAsync()).granted;
+/**
+ * Asks for the microphone if needed. Looking first matters: Android holds back the answer to a question until
+ * the screen is on, even when the microphone was allowed long ago.
+ */
+export const allowListening = async () => (await Ears.getPermissionsAsync()).granted || (await Ears.requestPermissionsAsync()).granted;
 
 const PROBLEMS: Record<string, string> = {
   'not-allowed': 'The app isn’t allowed to use the microphone. Turn it on in the app’s settings.',
@@ -146,6 +149,7 @@ function close(reply: string | null) {
   session = null;
   if (earsOpen) Ears.abort();
   earsOpen = false;
+  audio.setListening(false);
   duck(false, 'ears');
   set({ status: 'idle', ...(reply ? { command: null, reply, repliedAt: Date.now() } : {}) });
   if (reply) speak(reply);
@@ -167,6 +171,8 @@ export async function listen() {
     // Otherwise it hears the app's own voice.
     phone.stopSpeaking();
     duck(true, 'ears');
+    // Android would pause the music for the recogniser.
+    audio.setListening(true);
     hear(mine);
   } catch (e) {
     close(e instanceof Error ? e.message : String(e));

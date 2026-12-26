@@ -1,7 +1,8 @@
 import { useState, type CSSProperties, type ReactNode } from 'react';
 import { addExampleRuns } from './exampleRuns.web';
 import { getMusic, nextSong, previousSong, togglePlay } from '../music';
-import { lockPhone, pressHeadset, type HeadsetButton } from './phone.web';
+import type { HeadsetButton } from '../lib/gestures';
+import { lockPhone, pressHeadset } from './phone.web';
 import { setSimulator, useSimulator } from './simulator.web';
 import { clearStorage } from './sqlite.web';
 
@@ -10,11 +11,19 @@ export function Frame({ children }: { children: ReactNode }) {
   const sim = useSimulator();
   const [note, setNote] = useState('');
   const [handsNote, setHandsNote] = useState('');
-  const headphones = (button: HeadsetButton) => {
-    if (pressHeadset(button)) return setHandsNote('The app took this press.');
-    if (!getMusic().queue.length) return setHandsNote('Nothing is using this button.');
-    ({ playPause: togglePlay, next: nextSong, previous: previousSong })[button]();
-    setHandsNote('This press went to the music.');
+  const [key, setKey] = useState<HeadsetButton>('playPause');
+  const headphones = async (times: number, hold = false) => {
+    for (let i = 0; i < times; i++) {
+      if (i) await new Promise((r) => setTimeout(r, 200));
+      if (pressHeadset(key, hold)) {
+        setHandsNote('The app got this press.');
+      } else if (!getMusic().queue.length) {
+        return setHandsNote('Nothing is using this button.');
+      } else {
+        if (!hold) ({ playPause: togglePlay, next: nextSong, previous: previousSong })[key]();
+        setHandsNote('This press went straight to the music.');
+      }
+    }
   };
   return (
     <div style={page}>
@@ -55,9 +64,11 @@ export function Frame({ children }: { children: ReactNode }) {
         >
           Lock the phone
         </button>
-        <button style={button(false)} onClick={() => headphones('playPause')}>Headphones: play/pause</button>
-        <button style={button(false)} onClick={() => headphones('next')}>Next</button>
-        <button style={button(false)} onClick={() => headphones('previous')}>Previous</button>
+        <Choice title="Headphone button" value={key} options={[['playPause', 'Play/pause'], ['next', 'Next'], ['previous', 'Previous']]} onChoose={setKey} />
+        <button style={button(false)} onClick={() => headphones(1)}>Press once</button>
+        <button style={button(false)} onClick={() => headphones(2)}>Twice</button>
+        <button style={button(false)} onClick={() => headphones(3)}>Three times</button>
+        <button style={button(false)} onClick={() => headphones(1, true)}>Hold</button>
         <p style={small}>{handsNote}</p>
         <h2 style={heading}>Saved runs</h2>
         <button
@@ -74,7 +85,7 @@ export function Frame({ children }: { children: ReactNode }) {
         </button>
         <p style={small}>{note}</p>
         <p style={small}>
-          Not possible here: a real locked screen, battery use, real GPS accuracy, music in one ear, and finding the songs on your phone. Voice commands need Chrome or Edge.
+          Not possible here: a real locked screen, deleting songs, battery use, real GPS accuracy, music in one ear, and finding the songs on your phone. Voice commands need Chrome or Edge.
         </p>
       </aside>
     </div>

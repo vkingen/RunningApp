@@ -3,12 +3,13 @@ import { FlatList, Text, TextInput, View } from 'react-native';
 import { Transport } from '../components/MusicControls';
 import { count, folderProps, Row, rowLayout, songProps } from '../components/SongRow';
 import { Button, Choices, Page, Title } from '../components/ui';
-import { createPlaylist, listPlaylists } from '../db';
+import { createPlaylist, getPlaylist, listPlaylists } from '../db';
 import { formatDuration } from '../lib/format';
 import { folders, search, shuffled } from '../lib/songs';
 import { loadLibrary, useLibrary } from '../library';
 import { playSongs, stopMusic, useMusic } from '../music';
 import { openAppSettings } from '../platform/settings';
+import { removeFromPlaylist, useRemoved } from '../removed';
 import { songSource } from '../platform/songs';
 import { themed, useLook } from '../theme';
 
@@ -16,9 +17,9 @@ type Tab = 'songs' | 'folders' | 'playlists';
 // Remembered while the app is open, so you come back to the same list.
 let lastTab: Tab = 'songs';
 
-type Props = { onBack: () => void; onPlaylist: (id: number) => void };
+type Props = { onBack: () => void; onPlaylist: (id: number) => void; onRemoved: () => void };
 
-export function MusicScreen({ onBack, onPlaylist }: Props) {
+export function MusicScreen({ onBack, onPlaylist, onRemoved }: Props) {
   const styles = useStyles();
   const { colors } = useLook();
   const music = useMusic();
@@ -27,7 +28,9 @@ export function MusicScreen({ onBack, onPlaylist }: Props) {
   const [message, setMessage] = useState<string | null>(null);
   const [refused, setRefused] = useState(false);
   const [text, setText] = useState('');
+  const removed = useRemoved();
   const [playlists] = useState(listPlaylists);
+  const from = playlists.find((p) => p.id === music.from);
   const found = useMemo(() => (songs ? search(songs, text) : []), [songs, text]);
   const folderList = useMemo(() => (songs ? folders(songs) : []), [songs]);
   const current = music.queue[music.index];
@@ -64,6 +67,7 @@ export function MusicScreen({ onBack, onPlaylist }: Props) {
               <View style={[styles.played, { width: `${music.duration ? Math.min(100, (music.position / music.duration) * 100) : 0}%` }]} />
             </View>
             <Transport color={colors.accent} large />
+            {from && <Button kind="text" label={`Remove from ${from.name}`} onPress={() => removeFromPlaylist(from.id, current)} />}
           </View>
         )}
 
@@ -142,9 +146,9 @@ export function MusicScreen({ onBack, onPlaylist }: Props) {
                 style={{ marginTop: 8 }}
                 data={playlists}
                 keyExtractor={(p) => String(p.id)}
-                getItemLayout={rowLayout}
+                ListFooterComponent={removed.length ? <Row title="Removed songs" about="Taken out of a playlist, still on the phone" side={count(removed.length)} onPress={onRemoved} /> : undefined}
                 ListEmptyComponent={<Text style={styles.body}>No playlists yet. Make one and fill it with songs or whole folders.</Text>}
-                renderItem={({ item }) => <Row title={item.name} side={count(item.songs.length)} onPress={() => onPlaylist(item.id)} />}
+                renderItem={({ item }) => <Row title={item.name} side={count(getPlaylist(item.id)?.songs.length ?? 0)} onPress={() => onPlaylist(item.id)} />}
               />
             )}
           </>

@@ -1,19 +1,19 @@
 import type { ComponentType } from 'react';
 import type { Design } from '../theme';
-import * as Bands from './Bands';
-import * as Glass from './Glass';
+import * as Amber from './Amber';
+import * as Dial from './Dial';
 import type { RunView } from './kit';
-import * as Outline from './Outline';
-import * as Soft from './Soft';
-import * as Tiles from './Tiles';
-import * as Words from './Words';
+import * as Lilac from './Lilac';
+import * as Mint from './Mint';
+import * as Nightfall from './Nightfall';
+import * as Plum from './Plum';
 
 /** Each design draws the screen before a run and during it. Colours and fonts are in `src/theme.ts`. */
 export const designs: Record<Exclude<Design, 'classic'>, { Ready: ComponentType<RunView>; Running: ComponentType<RunView> }> = {
-  soft: Soft,
-  tiles: Tiles,
-  glass: Glass,
-  words: Words,
-  bands: Bands,
-  outline: Outline,
+  mint: Mint,
+  amber: Amber,
+  nightfall: Nightfall,
+  plum: Plum,
+  dial: Dial,
+  lilac: Lilac,
 };

@@ -31,7 +31,7 @@ The PC version never ends up in the phone app. Files ending in `.web.ts` or `.we
 |---|---|
 | How distance and pace are measured | `src/config.ts` |
 | The looks in Settings: colours, fonts, shapes | `src/theme.ts` |
-| The layout of each design, before and during a run | `src/designs/` (Soft, Tiles, Glass, Words, Bands, Outline) |
+| The layout of each design, before and during a run | `src/designs/` (Mint, Amber, Nightfall, Plum, Dial, Lilac) |
 | What buttons, sections and choices look like per design | `src/designs/surfaces.ts` |
 | Everything the run screen knows and does | `src/useRun.ts` |
 | Goals and training analysis | `src/screens/GoalsScreen.tsx`, `src/lib/training.ts` |
@@ -52,10 +52,12 @@ The PC version never ends up in the phone app. Files ending in `.web.ts` or `.we
 | Voice commands: the words | `src/lib/commands.ts` |
 | Voice commands: what they do | `src/commands.ts` |
 | Listening, and how long it keeps listening | `src/listening.ts` |
-| Big lock-screen button, headphone button | `src/handsFree.ts`, `src/screens/ArmScreen.tsx` |
+| Lock-screen page | `src/screens/ArmScreen.tsx` |
+| What headphone presses can do, and how long it waits for a second press | `src/lib/gestures.ts`, `src/handsFree.ts` |
+| Songs removed from playlists, and deleting them | `src/removed.ts`, `src/screens/RemovedScreen.tsx` |
 | Steps | `src/steps.ts`, `src/lib/steps.ts` |
 | Steps, voice, lock screen and headphones inside Android | `modules/running-phone/` |
-| Music in one ear, headphone button during music | `patches/` (a change to expo-audio, applied by `npm install`) |
+| Music in one ear, headphone buttons, and music that plays on while the phone listens | `patches/` (a change to expo-audio, applied by `npm install`) |
 | The map | `src/components/RouteMap.tsx`, look in `src/config.ts` |
 | GPX and backup files | `src/files.ts`, `src/lib/gpx.ts` |
 | Recording, pausing, crash recovery | `src/recorder.ts` |

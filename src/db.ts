@@ -363,7 +363,7 @@ export function createBackup() {
     };
     return JSON.stringify(run);
   });
-  const extra = `"days":${JSON.stringify([...loadDays()])},"plans":${JSON.stringify(listPlans().map((p) => p.plan))},"playlists":${JSON.stringify(listPlaylists())}`;
+  const extra = `"days":${JSON.stringify([...loadDays()])},"plans":${JSON.stringify(listPlans().map((p) => p.plan))},"playlists":${JSON.stringify(listPlaylists())},"removedSongs":${getSetting('removedSongs') ?? '[]'}`;
   return `{"app":"RunningApp","version":1,"weeklyGoalKm":${weeklyGoalKm()},"weeklyGoalRuns":${weeklyGoalRuns()},"raceGoal":${JSON.stringify(raceGoal())},${extra},"runs":[\n${runs.join(',\n')}\n]}`;
 }
 
@@ -373,7 +373,7 @@ function round(n: number | null, digits: number) {
 
 /** Adds the runs from a backup. Runs you already have are left alone. */
 export function restoreBackup(text: string) {
-  let backup: { app?: string; version?: number; weeklyGoalKm?: number; weeklyGoalRuns?: number; raceGoal?: RaceGoal | null; runs?: RunBackup[]; days?: [string, number][]; plans?: Plan[]; playlists?: Playlist[] };
+  let backup: { app?: string; version?: number; weeklyGoalKm?: number; weeklyGoalRuns?: number; raceGoal?: RaceGoal | null; runs?: RunBackup[]; days?: [string, number][]; plans?: Plan[]; playlists?: Playlist[]; removedSongs?: unknown[] };
   try {
     backup = JSON.parse(text);
   } catch {
@@ -412,6 +412,7 @@ export function restoreBackup(text: string) {
     if (backup.weeklyGoalKm && getSetting('weeklyGoalKm') === null) {
       setSetting('weeklyGoalKm', String(backup.weeklyGoalKm));
     }
+    if (backup.removedSongs?.length && getSetting('removedSongs') === null) setSetting('removedSongs', JSON.stringify(backup.removedSongs));
     if (backup.weeklyGoalRuns && getSetting('weeklyGoalRuns') === null) setSetting('weeklyGoalRuns', String(backup.weeklyGoalRuns));
     if (backup.raceGoal && !raceGoal()) saveRaceGoal(backup.raceGoal);
   });

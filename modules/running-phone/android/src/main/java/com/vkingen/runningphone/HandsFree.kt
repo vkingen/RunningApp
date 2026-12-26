@@ -15,6 +15,7 @@ import android.media.session.MediaSession
 import android.media.session.PlaybackState
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import android.view.KeyEvent
 
 /**
@@ -22,7 +23,16 @@ import android.view.KeyEvent
  * It doesn't listen or record by itself; Android only asks that the app shows a notification for it.
  */
 class ListenService : Service() {
+  // Without music or GPS going, the phone would fall asleep before it hears you.
+  private var awake: PowerManager.WakeLock? = null
+
   override fun onBind(intent: Intent?): IBinder? = null
+
+  override fun onDestroy() {
+    awake?.let { if (it.isHeld) it.release() }
+    awake = null
+    super.onDestroy()
+  }
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     try {
@@ -30,6 +40,10 @@ class ListenService : Service() {
         startForeground(NOTIFICATION, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
       } else {
         startForeground(NOTIFICATION, notification())
+      }
+      if (awake == null) {
+        val power = getSystemService(Context.POWER_SERVICE) as PowerManager
+        awake = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "RunningApp:voice").apply { acquire(MOST_MS) }
       }
     } catch (e: Exception) {
       // Without permission or from the background Android refuses. The run itself goes on.
@@ -67,6 +81,9 @@ class ListenService : Service() {
   companion object {
     private const val CHANNEL = "voice_commands"
     private const val NOTIFICATION = 7301
+
+    /** Longer than any run, so a forgotten one can't empty the battery. */
+    private const val MOST_MS = 6 * 60 * 60 * 1000L
   }
 }
 
@@ -74,10 +91,7 @@ class ListenService : Service() {
  * Receives headphone buttons while no music is loaded. Android sends them to the app that last made sound,
  * so this plays a moment of silence and says that it is playing.
  */
-class HeadsetSession(context: Context, private val onPress: (String) -> Unit) {
-  @Volatile
-  var mode: String = "off"
-
+class HeadsetSession(context: Context, private val onPress: (String, Boolean) -> Unit) {
   private val session = MediaSession(context, "RunningAppHeadset").apply {
     setCallback(object : MediaSession.Callback() {
       override fun onMediaButtonEvent(intent: Intent): Boolean = handle(intent) || super.onMediaButtonEvent(intent)
@@ -118,12 +132,16 @@ class HeadsetSession(context: Context, private val onPress: (String) -> Unit) {
       KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
       KeyEvent.KEYCODE_MEDIA_PLAY,
       KeyEvent.KEYCODE_MEDIA_PAUSE -> "playPause"
-      KeyEvent.KEYCODE_MEDIA_NEXT -> "next"
-      KeyEvent.KEYCODE_MEDIA_PREVIOUS -> "previous"
+      // Many headphones send these two while you hold next or previous.
+      KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> "next"
+      KeyEvent.KEYCODE_MEDIA_PREVIOUS, KeyEvent.KEYCODE_MEDIA_REWIND -> "previous"
       else -> return false
     }
-    if (mode != "any" && mode != button) return false
-    if (key.action == KeyEvent.ACTION_DOWN && key.repeatCount == 0) onPress(button)
+    val winding = key.keyCode == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD || key.keyCode == KeyEvent.KEYCODE_MEDIA_REWIND
+    if (key.action == KeyEvent.ACTION_DOWN) {
+      // Android repeats a key that stays down. The first repeat means it is being held.
+      if (key.repeatCount == 0) onPress(button, winding) else if (key.repeatCount == 1 && !winding) onPress(button, true)
+    }
     return true
   }
 

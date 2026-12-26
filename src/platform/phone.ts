@@ -1,4 +1,5 @@
 import { requireNativeModule } from 'expo';
+import type { HeadsetButton } from '../lib/gestures';
 
 export type PhoneSong = {
   uri: string;
@@ -11,8 +12,7 @@ export type PhoneSong = {
 };
 
 /** Android can't tell a single play press from pause, so they are one button. */
-export type HeadsetButton = 'playPause' | 'next' | 'previous';
-export type HeadsetMode = 'off' | 'any' | HeadsetButton;
+export type HeadsetPress = { button: HeadsetButton; hold: boolean };
 
 /** Our own small native module, in modules/running-phone. */
 type Native = {
@@ -26,24 +26,28 @@ type Native = {
   listSongs(): Promise<PhoneSong[]>;
   speak(text: string, pan: number): Promise<void>;
   stopSpeaking(): void;
+  /** Shows Android's own question, and gives back the ones that are gone. */
+  deleteSongs(uris: string[]): Promise<string[]>;
   setOverLockScreen(on: boolean): void;
   unlock(): Promise<boolean>;
   openLockScreenPermission(): void;
-  setHeadset(mode: HeadsetMode, alone: boolean): void;
+  /** `alone`: no music is loaded, so our own module has to catch the buttons. */
+  setHeadset(on: boolean, alone: boolean): void;
   setMicrophoneReady(on: boolean): void;
   /** High when it starts listening, low when it stops */
   beep(start: boolean): void;
   /** A timer that also runs with the screen off. Milliseconds */
   wait(ms: number): Promise<void>;
   addListener(name: 'onSteps', listener: (e: { total: number }) => void): { remove(): void };
-  addListener(name: 'onHeadset', listener: (e: { button: HeadsetButton }) => void): { remove(): void };
+  addListener(name: 'onHeadset', listener: (e: HeadsetPress) => void): { remove(): void };
   addListener(name: 'onScreenOff', listener: () => void): { remove(): void };
 };
 
-/** What patches/ adds to expo-audio: headphone buttons while music is loaded. */
+/** What patches/ adds to expo-audio: headphone buttons while music is loaded, and music that plays on while the phone listens. */
 type Audio = {
-  setHeadset(mode: HeadsetMode): void;
-  addListener(name: 'headsetPress', listener: (e: { button: HeadsetButton }) => void): { remove(): void };
+  setHeadset(on: boolean): void;
+  setListening(on: boolean): void;
+  addListener(name: 'headsetPress', listener: (e: HeadsetPress) => void): { remove(): void };
 };
 
 export const phone = requireNativeModule<Native>('RunningPhone');
