@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Pressable, Text, View } from 'react-native';
 import { Button, Page, Title } from '../components/ui';
 import { listRuns } from '../db';
 import { averageSpeed, defaultName, formatDate, formatDistance, formatDuration, formatPace } from '../lib/format';
-import { colors, fonts } from '../theme';
+import { themed } from '../theme';
 
 export function RunsScreen({ onBack, onOpen }: { onBack: () => void; onOpen: (runId: number) => void }) {
+  const styles = useStyles();
   const [runs] = useState(listRuns);
   return (
     <Page>
@@ -45,8 +46,8 @@ export function RunsScreen({ onBack, onOpen }: { onBack: () => void; onOpen: (ru
   );
 }
 
-const styles = StyleSheet.create({
-  empty: { fontFamily: fonts.text, fontSize: 17, lineHeight: 25, color: colors.inkSoft },
+const useStyles = themed(({ colors, fonts, radius }) => ({
+  empty: { fontFamily: fonts.text, fontSize: 17, lineHeight: 25, color: colors.soft },
   row: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -56,7 +57,7 @@ const styles = StyleSheet.create({
     borderColor: colors.line,
     paddingVertical: 16,
   },
-  distance: { fontFamily: fonts.number, fontVariant: ['tabular-nums'], fontSize: 36, color: colors.ink },
+  distance: { fontFamily: fonts.number, fontVariant: ['tabular-nums'], fontSize: 36 * fonts.scale, color: colors.ink },
   detail: { fontFamily: fonts.textBold, fontSize: 16, color: colors.ink },
-  date: { fontFamily: fonts.text, fontSize: 14, color: colors.inkSoft },
-});
+  date: { fontFamily: fonts.text, fontSize: 14, color: colors.soft },
+}));

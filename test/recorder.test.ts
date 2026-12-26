@@ -94,7 +94,7 @@ it('starts even if the previous session is still shutting down', async () => {
 
 it('says each kilometre once, unless the voice is off', async () => {
   const { phone, recorder, db } = await openApp();
-  const { spoken } = await import('expo-speech' as any);
+  const { spoken } = await import('expo' as any);
   await recorder.startRun();
   play(phone, points);
   expect(spoken).toHaveLength(2);
@@ -157,4 +157,71 @@ it('upgrades the database from version 0.1 and works out its records', async () 
   expect(db.listRecords()).toHaveLength(1);
   expect(db.getRun(1)!.movingMs).toBe(900_000);
   expect(db.replay(db.getRun(1)!).path.length).toBeGreaterThan(300);
+});
+
+it('counts steps during a run, leaves out pauses, and keeps them in a backup', async () => {
+  const { recorder, db } = await openApp();
+  const { steps } = await import('expo' as any);
+  const walk = (seconds: number, from: number) => {
+    for (let i = 1; i <= seconds; i++) {
+      vi.setSystemTime(Date.now() + 1000);
+      steps.listener({ total: from + i * 3 });
+    }
+  };
+  await recorder.startRun();
+  walk(60, 9000);
+  recorder.pauseRun();
+  walk(33, 9180);
+  await recorder.resumeRun();
+  walk(47, 9279);
+  expect(Math.abs(recorder.getRecorder().steps! - 321)).toBeLessThan(10);
+  expect(Math.abs(recorder.cadence(Date.now())! - 180)).toBeLessThan(8);
+  const id = recorder.finishRun()!;
+  expect(steps.listener).toBeNull();
+  const counted = db.getRun(id)!.steps!;
+  expect(Math.abs(counted - 321)).toBeLessThan(10);
+
+  db.saveDays(new Map([['2026-12-01', 7000]]));
+  db.saveDays(new Map([['2026-12-01', 6500]]));
+  db.savePlan({ name: 'Mine', kind: 'loop', line: [], lengthM: 1, turns: [] });
+  const backup = db.createBackup();
+  delete (globalThis as any).disk;
+  const fresh = await openApp();
+  fresh.db.restoreBackup(backup);
+  fresh.db.restoreBackup(backup);
+  expect(fresh.db.listRuns()[0].steps).toBe(counted);
+  expect(fresh.db.loadDays().get('2026-12-01')).toBe(7000);
+  expect(fresh.db.listPlans()).toHaveLength(1);
+});
+
+it('gives directions along a route, finds a new way, and goes on after the app was closed', async () => {
+  const first = await openApp();
+  const { spoken } = await import('expo' as any);
+  const navigation = await import('../src/navigation');
+  const line = points.filter((_, i) => i % 20 === 0).map(({ lat, lon }) => ({ lat, lon }));
+  navigation.chooseRoute({ name: 'There', kind: 'to', line, lengthM: 2700, turns: [{ at: 300, text: 'Turn left.' }] });
+  await first.recorder.startRun();
+  play(first.phone, points.slice(0, 500));
+  expect(spoken).toContain('Route started. 2.7 kilometres.');
+  expect(spoken.filter((s: string) => s.endsWith('urn left.'))).toHaveLength(1);
+  const before = navigation.getNavigation().guidance!.along;
+  expect(before).toBeGreaterThan(1200);
+
+  const second = await openApp();
+  const again = await import('../src/navigation');
+  expect(Math.abs(again.getNavigation().guidance!.along - before)).toBeLessThan(60);
+
+  const { answer } = await import('./streets');
+  let asked = 0;
+  vi.stubGlobal('fetch', async (address: string) => {
+    asked++;
+    return { ok: true, status: 200, json: async () => answer(JSON.parse(new URL(address).searchParams.get('json')!)) };
+  });
+  play(second.phone, points.slice(505, 540).map((p) => ({ ...p, lat: p.lat + 0.002 })));
+  await vi.runAllTimersAsync();
+  expect(asked).toBe(1);
+  expect(again.getNavigation().plan!.lengthM).not.toBe(2700);
+  second.recorder.finishRun();
+  expect(again.getNavigation().plan).toBeNull();
+  vi.unstubAllGlobals();
 });

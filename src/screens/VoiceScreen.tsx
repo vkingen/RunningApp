@@ -1,0 +1,87 @@
+import { useState } from 'react';
+import { ScrollView, Text, View } from 'react-native';
+import { Button, Page, Section, Title } from '../components/ui';
+import { commands } from '../lib/commands';
+import { downloadSpeech, listen, speechSupport, useListening } from '../listening';
+import { themed } from '../theme';
+
+const GROUPS = [...new Set(commands.map((c) => c.group))];
+// "Stop talking" is checked first but reads better after "Talk".
+const shown = [...commands].sort((a, b) => Number(a.id === 'talkOff') - Number(b.id === 'talkOff'));
+
+/** A place to try voice commands. The same button is on the running screen. */
+export function VoiceScreen({ onBack }: { onBack: () => void }) {
+  const styles = useStyles();
+  const { status, heard, command, reply } = useListening();
+  const [support] = useState(speechSupport);
+  const [message, setMessage] = useState<string | null>(null);
+  const known = commands.find((c) => c.id === command);
+
+  return (
+    <Page>
+      <ScrollView contentContainerStyle={{ paddingHorizontal: 20 }}>
+        <Title>Voice commands</Title>
+        <Text style={styles.body}>
+          {support === 'none'
+            ? 'This phone has no speech recognition switched on. Installing or enabling the Google app usually fixes it.'
+            : 'Press Speak, wait for the music to go down, and say one of the commands below in English.'}
+        </Text>
+
+        <View accessibilityLiveRegion="polite" style={styles.result}>
+          <Text style={styles.heard}>{status === 'listening' ? heard || 'Listening…' : heard ? `“${heard}”` : 'Nothing said yet'}</Text>
+          {known && <Text style={styles.body}>Understood as: {known.say}</Text>}
+          {reply && <Text style={styles.reply}>{reply}</Text>}
+        </View>
+
+        {GROUPS.map((group) => (
+          <Section key={group} title={group}>
+            {shown
+              .filter((c) => c.group === group)
+              .map((c) => (
+                <View key={c.id} style={{ gap: 2 }}>
+                  <Text style={styles.say}>{c.say}</Text>
+                  <Text style={styles.soft}>{c.does}</Text>
+                </View>
+              ))}
+          </Section>
+        ))}
+
+        <Section title="On this phone">
+          <Text style={styles.body}>
+            {support === 'offline'
+              ? 'This phone can recognise speech by itself. Download English to use commands without internet.'
+              : support === 'online'
+                ? 'Your phone’s speech service does the listening. It may need internet.'
+                : 'No speech service found.'}
+          </Text>
+          {support === 'offline' && (
+            <Button
+              kind="outline"
+              label="Download English speech"
+              onPress={() =>
+                downloadSpeech().then(
+                  () => setMessage('Android is taking care of the download.'),
+                  (e) => setMessage(`Couldn’t start the download: ${e?.message ?? e}`),
+                )
+              }
+            />
+          )}
+          {message && <Text style={styles.body}>{message}</Text>}
+        </Section>
+      </ScrollView>
+      <View style={{ paddingHorizontal: 20, paddingTop: 12, gap: 10 }}>
+        {support !== 'none' && <Button label={status === 'listening' ? 'Cancel' : 'Speak'} onPress={listen} />}
+        <Button label="Back" kind="outline" onPress={onBack} />
+      </View>
+    </Page>
+  );
+}
+
+const useStyles = themed(({ colors, fonts }) => ({
+  body: { fontFamily: fonts.text, fontSize: 16, lineHeight: 24, color: colors.soft },
+  result: { backgroundColor: colors.field, borderRadius: 12, padding: 16, marginVertical: 16, gap: 6, minHeight: 100 },
+  heard: { fontFamily: fonts.textBold, fontSize: 22, lineHeight: 28, color: colors.ink },
+  reply: { fontFamily: fonts.textBold, fontSize: 17, lineHeight: 24, color: colors.accent },
+  say: { fontFamily: fonts.textBold, fontSize: 17, color: colors.ink },
+  soft: { fontFamily: fonts.text, fontSize: 15, lineHeight: 21, color: colors.soft },
+}));

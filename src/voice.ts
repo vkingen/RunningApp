@@ -1,8 +1,9 @@
-import * as Speech from 'expo-speech';
-import { isOn } from './db';
+import { getSetting, isOn } from './db';
 import { splits } from './lib/analysis';
 import { spokenDuration } from './lib/format';
 import type { RunTracker } from './lib/tracker';
+import { duck } from './music';
+import { phone } from './platform/phone';
 
 /** What the voice says after each kilometre. */
 export function kilometreMessage(tracker: RunTracker, km: number) {
@@ -18,6 +19,17 @@ export function speakKilometre(tracker: RunTracker, km: number) {
   if (isOn('voice')) speak(kilometreMessage(tracker, km));
 }
 
-export function speak(text: string) {
-  Speech.speak(text, { language: 'en' });
+const PAN = { both: 0, left: -1, right: 1 };
+let speaking = 0;
+
+/** Says it in the ear chosen in Settings, after anything already being said. */
+export async function speak(text: string) {
+  speaking++;
+  duck(true);
+  try {
+    await phone.speak(text, PAN[(getSetting('ear') as keyof typeof PAN) ?? 'both'] ?? 0);
+  } catch {
+    // A phone without a working voice shouldn't stop the run.
+  }
+  if (--speaking === 0) duck(false);
 }

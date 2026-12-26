@@ -1,15 +1,17 @@
-import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useState, type ReactNode } from 'react';
+import { Pressable, Switch, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { colors, fonts } from '../theme';
+import { isOn, setSetting, type Switch as Setting } from '../db';
+import { themed, useLook } from '../theme';
 
-export function Page({ background = colors.chalk, children }: { background?: string; children: ReactNode }) {
+export function Page({ background, children }: { background?: string; children: ReactNode }) {
+  const { colors } = useLook();
   const insets = useSafeAreaInsets();
   return (
     <View
       style={{
         flex: 1,
-        backgroundColor: background,
+        backgroundColor: background ?? colors.bg,
         paddingTop: insets.top + 12,
         paddingBottom: insets.bottom + 16,
       }}
@@ -33,10 +35,14 @@ export function Button({
   label,
   onPress,
   kind = 'solid',
-  color = colors.track,
-  textColor = colors.white,
+  color: chosen,
+  textColor: chosenText,
   big = false,
 }: ButtonProps) {
+  const styles = useStyles();
+  const { colors } = useLook();
+  const color = chosen ?? colors.accent;
+  const textColor = chosenText ?? colors.onAccent;
   return (
     <Pressable
       accessibilityRole="button"
@@ -59,12 +65,13 @@ export function Button({
 }
 
 export function Stat({ value, label, color, size = 56 }: { value: string; label: string; color: string; size?: number }) {
+  const { fonts } = useLook();
   return (
     <View accessible accessibilityLabel={`${label}: ${value}`} style={{ alignItems: 'center', flex: 1 }}>
       <Text
         numberOfLines={1}
         adjustsFontSizeToFit
-        style={{ fontFamily: fonts.number, fontVariant: ['tabular-nums'], fontSize: size, lineHeight: size * 1.05, color }}
+        style={{ fontFamily: fonts.number, fontVariant: ['tabular-nums'], fontSize: size * fonts.scale, lineHeight: size * 1.05, color }}
       >
         {value}
       </Text>
@@ -74,6 +81,7 @@ export function Stat({ value, label, color, size = 56 }: { value: string; label:
 }
 
 export function Title({ children }: { children: string }) {
+  const styles = useStyles();
   return (
     <Text accessibilityRole="header" style={styles.title}>
       {children}
@@ -83,6 +91,7 @@ export function Title({ children }: { children: string }) {
 
 /** A ruled-off part of a page with its own heading. */
 export function Section({ title, children }: { title: string; children: ReactNode }) {
+  const styles = useStyles();
   return (
     <View style={styles.section}>
       <Text accessibilityRole="header" style={styles.sectionTitle}>
@@ -93,13 +102,95 @@ export function Section({ title, children }: { title: string; children: ReactNod
   );
 }
 
-const styles = StyleSheet.create({
-  title: { fontFamily: fonts.number, fontSize: 48, color: colors.track },
+/** An on/off choice that is remembered. */
+export function Toggle({ setting, label, about }: { setting: Setting; label: string; about?: string }) {
+  const styles = useStyles();
+  const { colors } = useLook();
+  const [on, setOn] = useState(() => isOn(setting));
+  return (
+    <View style={styles.toggle}>
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text style={styles.toggleLabel}>{label}</Text>
+        {about && <Text style={styles.toggleAbout}>{about}</Text>}
+      </View>
+      <Switch
+        accessibilityLabel={label}
+        value={on}
+        onValueChange={(v) => {
+          setOn(v);
+          setSetting(setting, v ? '1' : '0');
+        }}
+        trackColor={{ true: colors.accent, false: colors.line }}
+        thumbColor={colors.field}
+      />
+    </View>
+  );
+}
+
+/** A row of choices where one is on. */
+export function Choices<T extends string>({ value, options, onChoose }: {
+  value: T | null;
+  options: { id: T; name: string }[];
+  onChoose: (id: T) => void;
+}) {
+  const styles = useStyles();
+  const { colors } = useLook();
+  return (
+    <View style={styles.choices}>
+      {options.map(({ id, name }) => (
+        <Pressable
+          key={id}
+          accessibilityRole="button"
+          accessibilityState={{ selected: id === value }}
+          onPress={() => onChoose(id)}
+          style={({ pressed }) => [styles.choice, id === value && { backgroundColor: colors.accent, borderColor: colors.accent }, pressed && { opacity: 0.6 }]}
+        >
+          <Text style={[styles.choiceText, id === value && { color: colors.onAccent }]}>{name}</Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+/** Minus, a value, plus. */
+export function Stepper({ text, name, onChange }: { text: string; name: string; onChange: (by: 1 | -1) => void }) {
+  const styles = useStyles();
+  const button = (by: 1 | -1) => (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${by > 0 ? 'More' : 'Less'}, ${name}`}
+      onPress={() => onChange(by)}
+      style={({ pressed }) => [styles.step, pressed && { opacity: 0.6 }]}
+    >
+      <Text style={styles.stepText}>{by > 0 ? '+' : '−'}</Text>
+    </Pressable>
+  );
+  return (
+    <View style={styles.stepper}>
+      {button(-1)}
+      <Text style={styles.stepValue}>{text}</Text>
+      {button(1)}
+    </View>
+  );
+}
+
+const useStyles = themed(({ colors, fonts, radius }) => ({
+  title: { fontFamily: fonts.number, fontSize: 48 * fonts.scale, color: colors.accent },
   section: { borderTopWidth: 1.5, borderColor: colors.line, paddingVertical: 20, gap: 12 },
   sectionTitle: { fontFamily: fonts.textBold, fontSize: 20, color: colors.ink },
-  button: { minHeight: 56, borderRadius: 28, paddingHorizontal: 24, alignItems: 'center', justifyContent: 'center' },
-  big: { minHeight: 76, borderRadius: 38 },
+  button: { minHeight: 56, borderRadius: radius, paddingHorizontal: 24, alignItems: 'center', justifyContent: 'center' },
+  big: { minHeight: 76, borderRadius: radius },
   textButton: { minHeight: 48, paddingHorizontal: 12 },
   label: { fontFamily: fonts.textBold, fontSize: 18 },
   bigLabel: { fontSize: 24 },
-});
+  toggle: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingVertical: 4 },
+  toggleLabel: { fontFamily: fonts.textBold, fontSize: 17, color: colors.ink },
+  toggleAbout: { fontFamily: fonts.text, fontSize: 16, lineHeight: 23, color: colors.soft },
+  choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  choice: { minHeight: 44, borderRadius: Math.min(radius, 22), borderWidth: 1.5, borderColor: colors.line, paddingHorizontal: 14, justifyContent: 'center' },
+  choiceText: { fontFamily: fonts.textBold, fontSize: 16, color: colors.ink },
+  stepper: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 16 },
+  step: { width: 48, height: 48, borderRadius: 24, borderWidth: 2, borderColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
+  stepText: { fontFamily: fonts.textBold, fontSize: 24, lineHeight: 28, color: colors.accent },
+  stepValue: { fontFamily: fonts.textBold, fontSize: 20, color: colors.ink, minWidth: 90, textAlign: 'center', fontVariant: ['tabular-nums'] },
+}));

@@ -1,8 +1,10 @@
 # RunningApp
 
-A GPS running app for Android. Records runs with the screen locked, shows them on a map with splits and pace, and keeps track of totals, goals and records. Runs are stored only on the phone.
+A GPS running app for Android. Records runs with the screen locked, shows them on a map with splits and pace, and keeps track of totals, goals and records. It plays the music files on your phone, and turns them down when the voice speaks. It plans loops, trips and drawings on the map, gives spoken directions, counts your steps and listens to voice commands. Runs are stored only on the phone.
 
 The map comes from OpenFreeMap (© OpenMapTiles, data from OpenStreetMap), so viewing it needs internet and sends the map area to them.
+
+Planning a route sends the places on it to the free Valhalla server run by FOSSGIS, and an address search goes to Komoot's Photon. Both are fine for personal use and testing. Voice commands use the phone's own speech service, which may send the sound to Google unless English is downloaded.
 
 ## Get it on your phone
 
@@ -12,17 +14,37 @@ The map comes from OpenFreeMap (© OpenMapTiles, data from OpenStreetMap), so vi
 
 New builds install over the old one and keep your runs.
 
+## Try it on your PC
+
+Double-click `pc/RunningApp-PC.html`. It is the same app in your browser, with a pretend GPS you control. After changing the code, make a new one (needs Node.js 22):
+
+```
+npm install
+npm run pc
+```
+
+The PC version never ends up in the phone app. Files ending in `.web.ts` or `.web.tsx` are only for the PC, and the `pc` folder isn't sent to GitHub.
+
 ## Where to change things
 
 | What | Where |
 |---|---|
 | How distance and pace are measured | `src/config.ts` |
-| Colours and fonts | `src/theme.ts` |
+| The looks in Settings: colours, fonts, shapes | `src/theme.ts` |
+| The music player | `src/music.ts`, `src/screens/MusicScreen.tsx` |
 | Screens and wording | `src/screens/` |
-| The track around the distance | `src/components/TrackOval.tsx` |
+| The drawing around the distance | `src/components/TrackOval.tsx` |
 | Distance, time and auto-pause | `src/lib/tracker.ts` |
 | Splits, records and totals | `src/lib/analysis.ts` |
 | What the voice says | `src/voice.ts` |
+| Finding routes and addresses | `src/routing.ts` |
+| Directions, leaving the route, new ways | `src/lib/navigator.ts`, `src/navigation.ts` |
+| Shapes and letters to draw | `src/lib/shapes.ts` |
+| Voice commands: the words | `src/lib/commands.ts` |
+| Voice commands: what they do | `src/commands.ts` |
+| Steps | `src/steps.ts`, `src/lib/steps.ts` |
+| Steps and voice inside Android | `modules/running-phone/` |
+| Music in one ear | `patches/` (a change to expo-audio, applied by `npm install`) |
 | The map | `src/components/RouteMap.tsx`, look in `src/config.ts` |
 | GPX and backup files | `src/files.ts`, `src/lib/gpx.ts` |
 | Recording, pausing, crash recovery | `src/recorder.ts` |
@@ -45,5 +67,6 @@ If you change how distance is measured, raise `CALCULATION` in `src/db.ts` by on
 
 ## Before publishing
 
+- The free route and address servers aren't meant for a published app. Run your own or pay for one, then change the addresses in `src/config.ts`.
 - The APK is signed with a shared test key. Google Play needs a private one, and switching means reinstalling the app, so make a backup first.
 - The package name in `app.config.ts` can't change after the first Play Store upload.

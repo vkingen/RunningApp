@@ -1,66 +1,21 @@
-import { Camera, GeoJSONSource, Layer, Map, type LngLatBounds } from '@maplibre/maplibre-react-native';
+import { Camera, GeoJSONSource, Layer, Map } from '@maplibre/maplibre-react-native';
 import { useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { config } from '../config';
-import type { PathPoint } from '../lib/types';
-import { colors, fonts } from '../theme';
+import { toLine } from '../lib/geo';
+import { boundsOf, dot, toLines, type RouteMapProps } from '../lib/route';
+import { themed, useLook } from '../theme';
 
-type Position = { lat: number; lon: number };
-type Props = {
-  path: PathPoint[];
-  /** Follow this position. Without it, the whole route is shown. */
-  follow?: Position | null;
-  /** Let fingers move the map */
-  interactive?: boolean;
-  onPress?: () => void;
-};
-
-const MAX_POINTS = 1500;
-
-/** One line per part of the run, so a pause leaves a gap. */
-function toLines(path: PathPoint[]): GeoJSON.Feature {
-  const every = Math.ceil(path.length / MAX_POINTS);
-  const lines: [number, number][][] = [];
-  let part = -1;
-  path.forEach((p, i) => {
-    if (p.part !== part) {
-      part = p.part;
-      lines.push([]);
-    }
-    const last = path[i + 1]?.part !== part;
-    if (last || i % every === 0) lines[lines.length - 1].push([p.lon, p.lat]);
-  });
-  return {
-    type: 'Feature',
-    properties: {},
-    geometry: { type: 'MultiLineString', coordinates: lines.filter((l) => l.length > 1) },
-  };
-}
-
-const dot = (p: Position): GeoJSON.Feature => ({
-  type: 'Feature',
-  properties: {},
-  geometry: { type: 'Point', coordinates: [p.lon, p.lat] },
-});
-
-function boundsOf(path: PathPoint[]): LngLatBounds {
-  // At least about 200 m wide, so a very short run isn't zoomed in to a single paving stone.
-  const lats = path.map((p) => p.lat);
-  const lons = path.map((p) => p.lon);
-  const [s, n] = [lats.reduce((a, b) => Math.min(a, b)), lats.reduce((a, b) => Math.max(a, b))];
-  const [w, e] = [lons.reduce((a, b) => Math.min(a, b)), lons.reduce((a, b) => Math.max(a, b))];
-  const y = Math.max(0, 0.002 - (n - s)) / 2;
-  const x = Math.max(0, 0.003 - (e - w)) / 2;
-  return [w - x, s - y, e + x, n + y];
-}
-
-export function RouteMap({ path, follow, interactive = false, onPress }: Props) {
+export function RouteMap({ path, follow, plan, interactive = false, onPress }: RouteMapProps) {
+  const styles = useStyles();
+  const { colors, dark } = useLook();
   const [failed, setFailed] = useState(false);
   const live = follow !== undefined;
 
   // While running, redraw the line every 25 metres or so instead of at every step.
   const step = live ? Math.floor(path.length / 5) : path.length;
   const route = useMemo(() => toLines(path), [path, step]);
+  const planned = useMemo(() => (plan ? toLine(plan) : null), [plan]);
   const start = path[0];
   const end = path[path.length - 1];
 
@@ -77,7 +32,7 @@ export function RouteMap({ path, follow, interactive = false, onPress }: Props) 
     <View style={styles.box}>
       <Map
         style={StyleSheet.absoluteFill}
-        mapStyle={config.mapStyle}
+        mapStyle={dark ? config.mapStyleDark : config.mapStyle}
         dragPan={interactive}
         touchZoom={interactive}
         doubleTapZoom={interactive}
@@ -91,23 +46,28 @@ export function RouteMap({ path, follow, interactive = false, onPress }: Props) 
         onDidFinishLoadingMap={() => setFailed(false)}
       >
         {camera}
+        {planned && (
+          <GeoJSONSource id="plan" data={planned}>
+            <Layer id="plan-line" type="line" layout={ROUND} paint={{ 'line-color': colors.accent, 'line-width': 9, 'line-opacity': 0.35 }} />
+          </GeoJSONSource>
+        )}
         <GeoJSONSource id="route" data={route}>
-          <Layer id="route-edge" type="line" layout={ROUND} paint={{ 'line-color': colors.white, 'line-width': 8 }} />
-          <Layer id="route-line" type="line" layout={ROUND} paint={{ 'line-color': colors.track, 'line-width': 5 }} />
+          <Layer id="route-edge" type="line" layout={ROUND} paint={{ 'line-color': colors.bg, 'line-width': 8 }} />
+          <Layer id="route-line" type="line" layout={ROUND} paint={{ 'line-color': colors.accent, 'line-width': 5 }} />
         </GeoJSONSource>
         {!live && start && (
           <GeoJSONSource id="start" data={dot(start)}>
-            <Layer id="start-dot" type="circle" paint={circle(colors.white, colors.track, 5)} />
+            <Layer id="start-dot" type="circle" paint={circle(colors.bg, colors.accent, 5)} />
           </GeoJSONSource>
         )}
         {!live && end && (
           <GeoJSONSource id="end" data={dot(end)}>
-            <Layer id="end-dot" type="circle" paint={circle(colors.track, colors.white, 7)} />
+            <Layer id="end-dot" type="circle" paint={circle(colors.accent, colors.bg, 7)} />
           </GeoJSONSource>
         )}
         {live && follow && (
           <GeoJSONSource id="you" data={dot(follow)}>
-            <Layer id="you-dot" type="circle" paint={circle(colors.flag, colors.ink, 9)} />
+            <Layer id="you-dot" type="circle" paint={circle(colors.accent, colors.bg, 9)} />
           </GeoJSONSource>
         )}
       </Map>
@@ -128,8 +88,8 @@ const circle = (fill: string, edge: string, radius: number) => ({
   'circle-stroke-width': 3,
 });
 
-const styles = StyleSheet.create({
+const useStyles = themed(({ colors, fonts, radius }) => ({
   box: { flex: 1, overflow: 'hidden', backgroundColor: colors.line },
   failed: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', padding: 24 },
   failedText: { fontFamily: fonts.text, fontSize: 16, lineHeight: 22, color: colors.ink, textAlign: 'center' },
-});
+}));

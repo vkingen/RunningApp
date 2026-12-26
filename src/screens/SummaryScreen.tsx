@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Alert, KeyboardAvoidingView, Linking, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Linking, ScrollView, Text, TextInput, View } from 'react-native';
 import { PaceChart } from '../components/PaceChart';
 import { RouteMap } from '../components/RouteMap';
 import { Splits } from '../components/Splits';
@@ -9,11 +9,17 @@ import { deleteRun, describeRun, getRun, listRecords, replay } from '../db';
 import { shareGpx } from '../files';
 import { paceSeries, splits } from '../lib/analysis';
 import { averageSpeed, defaultName, formatDate, formatDistance, formatDuration, formatPace, recordName } from '../lib/format';
-import { colors, fonts } from '../theme';
+import { lengths } from '../lib/geo';
+import { formatSteps } from '../lib/steps';
+import { chooseRoute } from '../navigation';
+import { confirmDelete, showError } from '../platform/files';
+import { themed, useLook } from '../theme';
 
-type Props = { runId: number; onClose: () => void; onSetup: () => void; onMap: () => void };
+type Props = { runId: number; onClose: () => void; onSetup: () => void; onMap: () => void; onRunAgain: () => void };
 
-export function SummaryScreen({ runId, onClose, onSetup, onMap }: Props) {
+export function SummaryScreen({ runId, onClose, onSetup, onMap, onRunAgain }: Props) {
+  const styles = useStyles();
+  const { colors } = useLook();
   const [run] = useState(() => getRun(runId));
   const [name, setName] = useState(run?.name ?? '');
   const [notes, setNotes] = useState(run?.notes ?? '');
@@ -32,19 +38,17 @@ export function SummaryScreen({ runId, onClose, onSetup, onMap }: Props) {
     setNotes(t);
     describeRun(run.id, n, t);
   };
-  const share = () => shareGpx(run).catch((e) => Alert.alert('Couldn’t share the run', String(e?.message ?? e)));
-  const confirmDelete = () =>
-    Alert.alert('Delete this run?', 'This can’t be undone.', [
-      { text: 'Keep run', style: 'cancel' },
-      {
-        text: 'Delete run',
-        style: 'destructive',
-        onPress: () => {
-          deleteRun(run.id);
-          onClose();
-        },
-      },
-    ]);
+  const share = () => shareGpx(run).catch((e) => showError('Couldn’t share the run', String(e?.message ?? e)));
+  const runAgain = () => {
+    const line = path.map(({ lat, lon }) => ({ lat, lon }));
+    chooseRoute({ name: name || defaultName(run.startedAt), kind: 'run', line, lengthM: lengths(line)[line.length - 1], turns: [] });
+    onRunAgain();
+  };
+  const askDelete = () =>
+    confirmDelete('Delete this run?', 'This can’t be undone.', 'Delete run', () => {
+      deleteRun(run.id);
+      onClose();
+    });
 
   return (
     <Page>
@@ -55,7 +59,7 @@ export function SummaryScreen({ runId, onClose, onSetup, onMap }: Props) {
             value={name}
             onChangeText={(n) => save(n, notes)}
             placeholder={defaultName(run.startedAt)}
-            placeholderTextColor={colors.track}
+            placeholderTextColor={colors.accent}
             maxLength={80}
             returnKeyType="done"
             style={styles.name}
@@ -63,10 +67,16 @@ export function SummaryScreen({ runId, onClose, onSetup, onMap }: Props) {
           <Text style={styles.date}>{formatDate(run.startedAt)}. Tap the name to change it.</Text>
 
           <View style={styles.stats}>
-            <Stat value={formatDistance(run.distanceM)} label="km" color={colors.track} size={40} />
-            <Stat value={formatDuration(run.movingMs)} label="Time" color={colors.track} size={40} />
-            <Stat value={formatPace(average)} label="Average /km" color={colors.track} size={40} />
+            <Stat value={formatDistance(run.distanceM)} label="km" color={colors.accent} size={40} />
+            <Stat value={formatDuration(run.movingMs)} label="Time" color={colors.accent} size={40} />
+            <Stat value={formatPace(average)} label="Average /km" color={colors.accent} size={40} />
           </View>
+
+          {run.steps !== null && run.steps > 0 && (
+            <Text style={[styles.body, { marginBottom: 16 }]}>
+              {formatSteps(run.steps)} steps, {Math.round(run.steps / Math.max(1, run.movingMs / 60_000))} a minute, {Math.round((run.distanceM / run.steps) * 100)} cm each.
+            </Text>
+          )}
 
           {path.length > 1 && (
             <View style={{ marginBottom: 20 }}>
@@ -105,7 +115,7 @@ export function SummaryScreen({ runId, onClose, onSetup, onMap }: Props) {
               value={notes}
               onChangeText={(t) => save(name, t)}
               placeholder="How did it feel?"
-              placeholderTextColor={colors.inkSoft}
+              placeholderTextColor={colors.soft}
               multiline
               maxLength={2000}
               style={styles.notes}
@@ -121,8 +131,9 @@ export function SummaryScreen({ runId, onClose, onSetup, onMap }: Props) {
           </Section>
 
           <Section title="This run">
+            {path.length > 10 && <Button kind="outline" label="Run this route again" onPress={runAgain} />}
             <Button kind="outline" label="Share as GPX file" onPress={share} />
-            <Button kind="text" label="Delete run" color={colors.danger} onPress={confirmDelete} />
+            <Button kind="text" label="Delete run" color={colors.danger} onPress={askDelete} />
           </Section>
         </ScrollView>
         <View style={{ paddingHorizontal: 20, paddingTop: 12 }}>
@@ -135,6 +146,7 @@ export function SummaryScreen({ runId, onClose, onSetup, onMap }: Props) {
 
 /** The whole screen as a map you can move around in. */
 export function MapScreen({ runId, onBack }: { runId: number; onBack: () => void }) {
+  const styles = useStyles();
   const path = useMemo(() => {
     const run = getRun(runId);
     return run ? replay(run).path : [];
@@ -152,10 +164,10 @@ export function MapScreen({ runId, onBack }: { runId: number; onBack: () => void
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themed(({ colors, fonts, radius }) => ({
   content: { paddingHorizontal: 20 },
-  name: { fontFamily: fonts.number, fontSize: 40, color: colors.track, paddingVertical: 0 },
-  date: { fontFamily: fonts.text, fontSize: 16, color: colors.inkSoft },
+  name: { fontFamily: fonts.number, fontSize: 40 * fonts.scale, color: colors.accent, paddingVertical: 0 },
+  date: { fontFamily: fonts.text, fontSize: 16, color: colors.soft },
   stats: { flexDirection: 'row', marginVertical: 20 },
   map: { height: 280, borderRadius: 16, overflow: 'hidden' },
   body: { fontFamily: fonts.text, fontSize: 16, lineHeight: 24, color: colors.ink },
@@ -164,11 +176,11 @@ const styles = StyleSheet.create({
     fontSize: 16,
     lineHeight: 24,
     color: colors.ink,
-    backgroundColor: colors.white,
+    backgroundColor: colors.field,
     borderRadius: 12,
     padding: 14,
     minHeight: 80,
     textAlignVertical: 'top',
   },
-  credit: { fontFamily: fonts.text, fontSize: 13, color: colors.inkSoft, textAlign: 'center', paddingVertical: 6 },
-});
+  credit: { fontFamily: fonts.text, fontSize: 13, color: colors.soft, textAlign: 'center', paddingVertical: 6 },
+}));

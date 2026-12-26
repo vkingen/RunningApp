@@ -1,10 +1,11 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import type { Split } from '../lib/analysis';
 import { formatPace } from '../lib/format';
-import { colors, fonts } from '../theme';
+import { themed } from '../theme';
 
 /** Pace per kilometre. A longer bar is a faster kilometre. */
 export function Splits({ splits }: { splits: Split[] }) {
+  const styles = useStyles();
   const speed = (s: Split) => s.metres / (s.ms / 1000);
   const fastest = Math.max(...splits.map(speed));
   return (
@@ -22,9 +23,9 @@ export function Splits({ splits }: { splits: Split[] }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themed(({ colors, fonts, radius }) => ({
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 28 },
-  km: { fontFamily: fonts.text, fontSize: 16, color: colors.inkSoft, width: 48 },
+  km: { fontFamily: fonts.text, fontSize: 16, color: colors.soft, width: 48 },
   pace: { fontFamily: fonts.textBold, fontSize: 17, color: colors.ink, width: 48, fontVariant: ['tabular-nums'] },
-  bar: { height: 14, backgroundColor: colors.track, borderTopRightRadius: 4, borderBottomRightRadius: 4 },
-});
+  bar: { height: 14, backgroundColor: colors.accent, borderTopRightRadius: 4, borderBottomRightRadius: 4 },
+}));

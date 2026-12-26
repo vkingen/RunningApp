@@ -1,15 +1,17 @@
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import Svg, { Circle, Line, Path } from 'react-native-svg';
 import type { PacePoint } from '../lib/analysis';
 import { formatPace } from '../lib/format';
-import { colors, fonts } from '../theme';
+import { themed, useLook } from '../theme';
 
 const H = 150;
 const LEFT = 44;
 
 /** Faster is higher. Slide a finger along it to read the pace at any point. */
 export function PaceChart({ series, average }: { series: PacePoint[]; average: number }) {
+  const styles = useStyles();
+  const { colors } = useLook();
   const [width, setWidth] = useState(0);
   const [picked, setPicked] = useState<number | null>(null);
   if (series.length < 2) return null;
@@ -59,14 +61,14 @@ export function PaceChart({ series, average }: { series: PacePoint[]; average: n
               ))}
               <Line
                 x1={LEFT} x2={width} y1={y(average)} y2={y(average)}
-                stroke={colors.inkSoft} strokeWidth={1.5} strokeDasharray={[6, 4]}
+                stroke={colors.soft} strokeWidth={1.5} strokeDasharray={[6, 4]}
               />
-              <Path d={`${line} L ${x(series[series.length - 1].d)} ${H} L ${x(series[0].d)} ${H} Z`} fill={colors.track} fillOpacity={0.1} />
-              <Path d={line} stroke={colors.track} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" fill="none" />
+              <Path d={`${line} L ${x(series[series.length - 1].d)} ${H} L ${x(series[0].d)} ${H} Z`} fill={colors.accent} fillOpacity={0.1} />
+              <Path d={line} stroke={colors.accent} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" fill="none" />
               {point && (
                 <>
-                  <Line x1={x(point.d)} x2={x(point.d)} y1={0} y2={H} stroke={colors.inkSoft} strokeWidth={1} />
-                  <Circle cx={x(point.d)} cy={y(point.speed)} r={5} fill={colors.track} stroke={colors.chalk} strokeWidth={2} />
+                  <Line x1={x(point.d)} x2={x(point.d)} y1={0} y2={H} stroke={colors.soft} strokeWidth={1} />
+                  <Circle cx={x(point.d)} cy={y(point.speed)} r={5} fill={colors.accent} stroke={colors.bg} strokeWidth={2} />
                 </>
               )}
             </Svg>
@@ -86,9 +88,9 @@ export function PaceChart({ series, average }: { series: PacePoint[]; average: n
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themed(({ colors, fonts, radius }) => ({
   readout: { fontFamily: fonts.textBold, fontSize: 16, color: colors.ink, marginBottom: 8 },
-  tick: { position: 'absolute', left: 0, fontFamily: fonts.text, fontSize: 13, lineHeight: 18, color: colors.inkSoft, fontVariant: ['tabular-nums'] },
+  tick: { position: 'absolute', left: 0, fontFamily: fonts.text, fontSize: 13, lineHeight: 18, color: colors.soft, fontVariant: ['tabular-nums'] },
   axis: { flexDirection: 'row', justifyContent: 'space-between', paddingLeft: LEFT, marginTop: 4 },
-  label: { fontFamily: fonts.text, fontSize: 13, color: colors.inkSoft },
-});
+  label: { fontFamily: fonts.text, fontSize: 13, color: colors.soft },
+}));

@@ -1,11 +1,13 @@
-import { Location, LocationAccuracy } from 'expo-location/next';
+import { Location, LocationAccuracy } from '../platform/location';
+import { openAppSettings } from '../platform/settings';
 import { useCallback, useEffect, useState } from 'react';
-import { AppState, Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AppState, ScrollView, Text, View } from 'react-native';
 import { Button, Page, Title } from '../components/ui';
 import { getSetting, setSetting } from '../db';
-import { colors, fonts } from '../theme';
+import { themed } from '../theme';
 
 export function SetupScreen({ onDone }: { onDone: () => void }) {
+  const styles = useStyles();
   const [location, setLocation] = useState(false);
   const [notifications, setNotifications] = useState(false);
   const [battery, setBattery] = useState(() => getSetting('batteryDone') === '1');
@@ -24,12 +26,12 @@ export function SetupScreen({ onDone }: { onDone: () => void }) {
 
   const allowLocation = async () => {
     const p = await Location.requestForegroundPermissions();
-    if (!(p.granted && p.accuracy === LocationAccuracy.FULL) && !p.canAskAgain) Linking.openSettings();
+    if (!(p.granted && p.accuracy === LocationAccuracy.FULL) && !p.canAskAgain) openAppSettings();
     refresh();
   };
   const allowNotifications = async () => {
     const p = await Location.requestNotificationPermissions();
-    if (!p.granted && !p.canAskAgain) Linking.openSettings();
+    if (!p.granted && !p.canAskAgain) openAppSettings();
     refresh();
   };
 
@@ -56,7 +58,7 @@ export function SetupScreen({ onDone }: { onDone: () => void }) {
             Open the app’s settings. Turn on Background autostart, then set Battery saver to No restrictions. The
             wording can differ a little between phone versions. On other phones, turn off battery limits for this app.
           </Text>
-          <Button kind={battery ? 'text' : 'solid'} label="Open app settings" onPress={() => Linking.openSettings()} />
+          <Button kind={battery ? 'text' : 'solid'} label="Open app settings" onPress={() => openAppSettings()} />
           {!battery && (
             <Button
               kind="outline"
@@ -85,6 +87,7 @@ export function SetupScreen({ onDone }: { onDone: () => void }) {
 }
 
 function Step({ done, title, children }: { done: boolean; title: string; children: React.ReactNode }) {
+  const styles = useStyles();
   return (
     <View style={styles.step}>
       <View style={styles.heading}>
@@ -96,12 +99,12 @@ function Step({ done, title, children }: { done: boolean; title: string; childre
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themed(({ colors, fonts, radius }) => ({
   content: { paddingHorizontal: 20, paddingBottom: 12 },
   intro: { fontFamily: fonts.text, fontSize: 17, lineHeight: 25, color: colors.ink, marginBottom: 12 },
   step: { borderTopWidth: 1.5, borderColor: colors.line, paddingVertical: 20, gap: 12 },
   heading: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: 12 },
   stepTitle: { fontFamily: fonts.textBold, fontSize: 20, color: colors.ink, flexShrink: 1 },
-  done: { fontFamily: fonts.textBold, fontSize: 16, color: colors.track },
-  body: { fontFamily: fonts.text, fontSize: 16, lineHeight: 24, color: colors.inkSoft },
-});
+  done: { fontFamily: fonts.textBold, fontSize: 16, color: colors.accent },
+  body: { fontFamily: fonts.text, fontSize: 16, lineHeight: 24, color: colors.soft },
+}));

@@ -1,0 +1,20 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.vkingen.runningphone'
+version = '1.0.0'
+
+android {
+  namespace "com.vkingen.runningphone"
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+  }
+}
+
+dependencies {
+  // Google's step recorder: counts on the phone itself, without an account.
+  implementation 'com.google.android.gms:play-services-fitness:21.2.0'
+}

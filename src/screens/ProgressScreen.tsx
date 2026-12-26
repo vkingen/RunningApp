@@ -1,15 +1,17 @@
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { TrackOval } from '../components/TrackOval';
-import { Button, Page, Section, Title } from '../components/ui';
+import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Dial } from '../components/TrackOval';
+import { Button, Page, Section, Stepper, Title } from '../components/ui';
 import { WeekBars } from '../components/WeekBars';
 import { listRecords, listRuns, setSetting, weeklyGoalKm } from '../db';
 import { monthTotal, weeklyTotals, type Total } from '../lib/analysis';
 import { formatDistance, formatDuration, formatShortDate, monthName, recordName } from '../lib/format';
 import { config } from '../config';
-import { colors, fonts } from '../theme';
+import { themed, useLook } from '../theme';
 
 export function ProgressScreen({ onBack, onOpen }: { onBack: () => void; onOpen: (runId: number) => void }) {
+  const styles = useStyles();
+  const { colors } = useLook();
   const [runs] = useState(listRuns);
   const [records] = useState(listRecords);
   const [goal, setGoal] = useState(weeklyGoalKm);
@@ -29,15 +31,13 @@ export function ProgressScreen({ onBack, onOpen }: { onBack: () => void; onOpen:
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20 }}>
         <Title>Progress</Title>
         <View style={{ marginVertical: 12 }}>
-          <TrackOval progress={Math.min(1, thisWeek / (goal * 1000))} line={colors.track} highlight={colors.track}>
+          <Dial progress={Math.min(1, thisWeek / (goal * 1000))} line={colors.accent} highlight={colors.accent}>
             <Text style={styles.week}>{formatDistance(thisWeek)}</Text>
             <Text style={styles.of}>of {goal} km this week</Text>
-          </TrackOval>
+          </Dial>
         </View>
         <View style={styles.goal}>
-          <Step label="−" name="Lower weekly goal" onPress={() => changeGoal(-1)} />
-          <Text style={styles.goalText}>{left > 0 ? `${(left / 1000).toFixed(1)} km to go` : 'Goal reached'}</Text>
-          <Step label="+" name="Raise weekly goal" onPress={() => changeGoal(1)} />
+          <Stepper text={left > 0 ? `${(left / 1000).toFixed(1)} km to go` : 'Goal reached'} name="weekly goal" onChange={changeGoal} />
         </View>
 
         <Section title="Last 8 weeks">
@@ -78,6 +78,7 @@ export function ProgressScreen({ onBack, onOpen }: { onBack: () => void; onOpen:
 }
 
 function Month({ total }: { total: Total }) {
+  const styles = useStyles();
   return (
     <View accessible style={styles.row}>
       <Text style={styles.label}>{monthName(total.start)}</Text>
@@ -92,28 +93,12 @@ function Month({ total }: { total: Total }) {
   );
 }
 
-function Step({ label, name, onPress }: { label: string; name: string; onPress: () => void }) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={name}
-      onPress={onPress}
-      style={({ pressed }) => [styles.step, pressed && { opacity: 0.6 }]}
-    >
-      <Text style={styles.stepText}>{label}</Text>
-    </Pressable>
-  );
-}
-
-const styles = StyleSheet.create({
-  week: { fontFamily: fonts.number, fontVariant: ['tabular-nums'], fontSize: 84, lineHeight: 88, color: colors.track },
-  of: { fontFamily: fonts.text, fontSize: 17, color: colors.track },
-  goal: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 20, marginBottom: 24 },
-  goalText: { fontFamily: fonts.textBold, fontSize: 18, color: colors.ink, minWidth: 130, textAlign: 'center' },
-  step: { width: 48, height: 48, borderRadius: 24, borderWidth: 2, borderColor: colors.track, alignItems: 'center', justifyContent: 'center' },
-  stepText: { fontFamily: fonts.textBold, fontSize: 24, lineHeight: 28, color: colors.track },
+const useStyles = themed(({ colors, fonts, radius }) => ({
+  week: { fontFamily: fonts.number, fontVariant: ['tabular-nums'], fontSize: 84 * fonts.scale, lineHeight: 88, color: colors.accent },
+  of: { fontFamily: fonts.text, fontSize: 17, color: colors.accent },
+  goal: { marginBottom: 24 },
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', minHeight: 32, gap: 12 },
   label: { fontFamily: fonts.text, fontSize: 17, color: colors.ink },
   value: { fontFamily: fonts.textBold, fontSize: 17, color: colors.ink, fontVariant: ['tabular-nums'] },
-  soft: { fontFamily: fonts.text, fontSize: 15, color: colors.inkSoft },
-});
+  soft: { fontFamily: fonts.text, fontSize: 15, color: colors.soft },
+}));

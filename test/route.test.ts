@@ -1,0 +1,235 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { likeness } from '../src/lib/fit';
+import { decodeLine, distance, fromMetres, lengths, placeAt, screenToPlace, toMetres, type Place } from '../src/lib/geo';
+import { Navigator } from '../src/lib/navigator';
+import { planFrom, withoutDetours, type Plan } from '../src/lib/plan';
+import { onMap, shapes, startNear, tidy, wordOutline } from '../src/lib/shapes';
+import { routeDrawing, routeLoop, routeTo } from '../src/routing';
+import { answer, encodeLine } from './streets';
+
+const HOME: Place = { lat: 55.6867, lon: 12.5701 };
+const at = (x: number, y: number) => fromMetres(HOME, x, y);
+const plan = (line: Place[], extra: Partial<Plan> = {}): Plan => ({
+  name: 'Test', kind: 'loop', line, lengthM: lengths(line).at(-1)!, turns: [], ...extra,
+});
+
+/** Runs along a line and collects what is said. `side` moves the runner that many metres to the right. */
+function run(nav: Navigator, line: Place[], { side = (_: number): number => 0, speed = 3, t0 = 0 } = {}) {
+  const along = lengths(line);
+  const said: { m: number; text: string }[] = [];
+  let t = t0;
+  for (let m = 0; m <= along.at(-1)!; m += speed) {
+    const p = placeAt(line, along, m);
+    const d = toMetres(p, placeAt(line, along, m + 2));
+    const len = Math.hypot(d.x, d.y) || 1;
+    const wobble = 4 * Math.sin(t / 9000);
+    const off = side(m) + wobble;
+    const place = fromMetres(p, (off * d.y) / len, (-off * d.x) / len);
+    const g = nav.update({ ...place, t, acc: 5, speed });
+    if (g.say) said.push({ m, text: g.say });
+    t += 1000;
+  }
+  return said;
+}
+
+it('reads a real answer from the route service', () => {
+  // Copenhagen, from the lakes to the national gallery, asked on 26 December 2026.
+  const shape =
+    '}ezeiBkue~VmYef@qAyEiGaKmDwDue@aw@Q{AAoBr@mCvAsDv@uBr@oBdAsC}AoC{KqRcD{FuBuDeUu_@m@aARk@{JkPEsFA{BmHiOkF}Iq@mAy@aBYw@`@aAWK_D{AaAa@e@U]O]UWMfI_SAi@g@{CeB|BkB_EcEmDgA{A{@iCw@_AwIm^{Ie\\}Lue@aDgMsGsWyFsTr@_ApAoBr@aAi@_IcI}XwEgPs@}IC_HIcRCS';
+  const turn = (type: number, begin_shape_index: number, text: string) => ({ type, begin_shape_index, instruction: text, verbal_pre_transition_instruction: text });
+  const p = planFrom(
+    {
+      legs: [{
+        shape,
+        maneuvers: [
+          turn(2, 0, 'Walk northeast.'),
+          turn(15, 12, 'Turn left onto Øster Farimagsgade.'),
+          turn(10, 18, 'Turn right. Then Turn left onto the walkway.'),
+          turn(15, 19, 'Turn left onto the walkway.'),
+          turn(10, 50, 'Turn right onto the walkway.'),
+          turn(4, 60, 'You have arrived at your destination.'),
+        ],
+      }],
+    },
+    'Gallery', 'to',
+  );
+  expect(p.line).toHaveLength(61);
+  expect(Math.abs(p.lengthM - 831)).toBeLessThan(6);
+  expect(distance(p.line[0], HOME)).toBeLessThan(20);
+  // The second of two turns right after each other is part of the first.
+  expect(p.turns.map((t) => t.text)).toEqual([
+    'Turn left onto Øster Farimagsgade.', 'Turn right, then turn left onto the walkway.', 'Turn right onto the walkway.',
+  ]);
+  expect(Math.abs(p.turns[0].at - 223)).toBeLessThan(4);
+  expect(encodeLine(decodeLine(shape))).toBe(shape);
+});
+
+it('cuts out side streets that only touch a waypoint, but keeps long there-and-backs', () => {
+  const line = [at(0, 0), at(200, 0), at(200, 60), at(200, 0), at(200, -300)];
+  const marks = [{ index: 1, text: 'Turn left.' }, { index: 2, text: 'Make a U-turn.' }, { index: 3, text: 'Go straight.' }];
+  const cut = withoutDetours(line, marks, [, , , 'Elm Street'] as string[]);
+  expect(cut.line).toHaveLength(3);
+  expect(cut.marks).toEqual([{ index: 1, text: 'Turn right onto Elm Street.' }]);
+  const far = [at(0, 0), at(200, 0), at(200, 400), at(200, 0), at(400, 0)];
+  expect(withoutDetours(far, [], []).line).toHaveLength(5);
+  // A side street with its own side street
+  const nested = [at(0, 0), at(200, 0), at(200, 50), at(230, 50), at(200, 50), at(200, 0), at(400, 0)];
+  expect(withoutDetours(nested, [], []).line).toHaveLength(3);
+});
+
+it('says each turn once, in time, and knows the end', () => {
+  const line = [at(0, 0), at(0, 500), at(300, 500), at(300, 0), at(0, 0)];
+  const nav = new Navigator(plan(line, {
+    turns: [{ at: 500, text: 'Turn right onto Elm Street.' }, { at: 800, text: 'Turn right.' }, { at: 1300, text: 'Turn right.' }],
+  }));
+  const said = run(nav, line);
+  expect(said.map((s) => s.text.replace(/In [34]0 metres/, 'In 40 metres'))).toEqual([
+    'Route started. 1.6 kilometres.',
+    'In 40 metres, turn right onto Elm Street.',
+    'In 40 metres, turn right.',
+    'In 40 metres, turn right.',
+    'That’s the whole route. Well run.',
+  ]);
+  expect(500 - said[1].m).toBeGreaterThan(30);
+  expect(500 - said[1].m).toBeLessThan(45);
+  expect(nav.guidance.state).toBe('arrived');
+});
+
+it('stays on the right part where a route crosses itself', () => {
+  // A figure eight: the middle is passed twice.
+  const line = [at(0, 0), at(300, 300), at(300, 0), at(0, 300), at(0, 0)];
+  const nav = new Navigator(plan(line));
+  const along = lengths(line);
+  let last = 0;
+  for (let m = 0; m < along.at(-1)! - 25; m += 3) {
+    const g = nav.update({ ...placeAt(line, along, m), t: m * 333, acc: 5, speed: 3 });
+    expect(Math.abs(g.along - m)).toBeLessThan(45);
+    expect(g.along).toBeGreaterThanOrEqual(last);
+    last = g.along;
+  }
+});
+
+it('notices leaving the route and coming back, without repeating old turns', () => {
+  const line = [at(0, 0), at(0, 2000)];
+  const nav = new Navigator(plan(line, { turns: [{ at: 700, text: 'Skipped.' }, { at: 1500, text: 'Turn left.' }] }));
+  const said = run(nav, line, { side: (m) => (m > 500 && m < 1000 ? 90 : 0) }).map((s) => s.text);
+  expect(said[1]).toBe('You’ve left the route. It’s 90 metres away.');
+  expect(said[2]).toBe('Back on the route.');
+  expect(said[3]).toBe('In 40 metres, turn left.');
+  expect(said).toHaveLength(5);
+});
+
+it('waits until you reach the start', () => {
+  const nav = new Navigator(plan([at(0, 0), at(0, 1000)]));
+  expect(nav.update({ ...at(-300, 0), t: 0, acc: 5, speed: 3 })).toMatchObject({ state: 'toStart', say: null });
+  expect(Math.round(nav.guidance.offM)).toBe(300);
+  expect(nav.update({ ...at(-5, 0), t: 1000, acc: 5, speed: 3 }).state).toBe('on');
+});
+
+it('goes on in the middle after the app was closed', () => {
+  const line = [at(0, 0), at(0, 1000), at(500, 1000)];
+  const nav = new Navigator(plan(line, { turns: [{ at: 300, text: 'Old.' }, { at: 1000, text: 'Turn right.' }] }), 600);
+  const g = nav.update({ ...at(0, 965), t: 0, acc: 5, speed: 3 });
+  // 365 metres on from where we were, so further than it normally looks ahead.
+  expect(g.state).toBe('on');
+  let said: string | null = null;
+  for (let i = 0; i < 12; i++) said ??= nav.update({ ...at(0, 965 + i), t: 1000 * (i + 1), acc: 5, speed: 1 }).say;
+  expect(nav.guidance.state).toBe('on');
+  expect(nav.guidance.next?.text).toBe('Turn right.');
+});
+
+it('puts a drawing on the map at the right size and place', () => {
+  for (const s of shapes) {
+    const line = onMap(s.outline, HOME, 4000, 90);
+    expect(Math.abs(lengths(line).at(-1)! - 4000)).toBeLessThan(5);
+    expect(distance(line[0], line.at(-1)!)).toBeLessThan(5);
+  }
+  const line = onMap(shapes[0].outline, HOME, 4000);
+  const near = startNear(line, at(3000, 0));
+  expect(near).toHaveLength(line.length);
+  expect(distance(near[0], near.at(-1)!)).toBeLessThan(1);
+  expect(Math.min(...line.map((p) => distance(p, at(3000, 0))))).toBeCloseTo(distance(near[0], at(3000, 0)), 0);
+  expect(wordOutline('Løb!').length).toBeGreaterThan(15);
+  expect(wordOutline('?')).toHaveLength(0);
+});
+
+it('turns finger positions into places', () => {
+  const box: [number, number, number, number] = [12.5, 55.6, 12.6, 55.7];
+  expect(screenToPlace(box, 0, 0)).toMatchObject({ lon: 12.5 });
+  expect(screenToPlace(box, 0, 0).lat).toBeCloseTo(55.7, 6);
+  expect(screenToPlace(box, 1, 1).lat).toBeCloseTo(55.6, 6);
+  expect(screenToPlace(box, 0.5, 0.5).lat).toBeCloseTo(55.65, 3);
+  const circle = Array.from({ length: 100 }, (_, i) => at(300 * Math.cos(i / 16), 300 * Math.sin(i / 16)));
+  const clean = tidy(circle, 30);
+  expect(clean.length).toBeLessThan(70);
+  expect(distance(clean[0], clean.at(-1)!)).toBeLessThan(1);
+});
+
+it('scores how much a route looks like the drawing', () => {
+  const heart = onMap(shapes[0].outline, HOME, 5000);
+  expect(likeness(heart, heart)).toBe(100);
+  expect(likeness(heart, heart.map((p) => fromMetres(p, 30, 30)))).toBeGreaterThan(60);
+  expect(likeness(heart, onMap(shapes[4].outline, HOME, 5000))).toBeLessThan(60);
+  expect(likeness(heart, [at(0, 0), at(3000, 0)])).toBe(0);
+});
+
+// Asking for routes, with a pretend city instead of the internet
+
+let asked: any[] = [];
+beforeEach(() => {
+  asked = [];
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+  vi.stubGlobal('fetch', async (address: string) => {
+    const question = JSON.parse(new URL(address).searchParams.get('json')!);
+    asked.push(question);
+    // The real service refuses more than ten.
+    if (question.locations.length > 10) return { ok: false, status: 400, json: async () => ({ error_code: 150 }) };
+    return { ok: true, status: 200, json: async () => answer(question) };
+  });
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+async function settle<T>(task: Promise<T>) {
+  task.catch(() => {});
+  await vi.runAllTimersAsync();
+  return task;
+}
+
+it('finds loops of about the right length in any direction', async () => {
+  for (const [km, direction] of [[3, 0], [5, 77], [10, 200], [21, 300]]) {
+    const p = await settle(routeLoop(HOME, km, { lit: false }, direction));
+    expect(Math.abs(p.lengthM - km * 1000) / (km * 1000)).toBeLessThan(0.12);
+    expect(distance(p.line[0], p.line.at(-1)!)).toBeLessThan(5);
+  }
+});
+
+it('goes there, and back when asked', async () => {
+  const there = await settle(routeTo(HOME, at(1000, 600), 'Park', false, { lit: true }));
+  const back = await settle(routeTo(HOME, at(1000, 600), 'Park', true, { lit: false }));
+  expect(there.kind).toBe('to');
+  expect(back.lengthM).toBeCloseTo(2 * there.lengthM, 0);
+  expect(asked[0].costing_options.pedestrian.use_lit).toBe(1);
+});
+
+it('follows a drawing through the streets, ten places at a time', async () => {
+  const heart = onMap(shapes[0].outline, HOME, 8000);
+  const { plan: p, likeness: score } = await settle(routeDrawing(heart, 'Heart', { lit: false }));
+  expect(asked.length).toBe(5);
+  expect(asked.every((q) => q.locations.length <= 10)).toBe(true);
+  expect(score).toBeGreaterThan(65);
+  expect(distance(p.line[0], p.line.at(-1)!)).toBeLessThan(5);
+  // And it can be run from start to finish.
+  const said = run(new Navigator(p), p.line).map((s) => s.text);
+  expect(said.at(-1)).toContain('whole route');
+  expect(said).not.toContain('Back on the route.');
+  expect(said.length).toBeGreaterThan(20);
+});
+
+it('explains what went wrong', async () => {
+  vi.stubGlobal('fetch', async () => ({ ok: false, status: 429, json: async () => null }));
+  await expect(settle(routeTo(HOME, at(500, 0), '', false, { lit: false }))).rejects.toThrow('busy');
+  vi.stubGlobal('fetch', async () => { throw new TypeError('Network request failed'); });
+  await expect(settle(routeTo(HOME, at(500, 0), '', false, { lit: false }))).rejects.toThrow('internet');
+});

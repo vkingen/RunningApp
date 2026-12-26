@@ -39,3 +39,7 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# PC version, made by npm run pc
+pc/
+.pc-build/

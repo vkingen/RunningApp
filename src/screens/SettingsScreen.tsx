@@ -1,14 +1,21 @@
 import { useState } from 'react';
-import { ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
-import { Button, Page, Section, Title } from '../components/ui';
+import { ScrollView, Text, View } from 'react-native';
+import { LookPicker } from '../components/LookPicker';
+import { Button, Choices, Page, Section, Title, Toggle } from '../components/ui';
 import { version } from '../../package.json';
-import { getSetting, isOn, setSetting } from '../db';
+import { getSetting } from '../db';
 import { pickAndRestore, shareBackup } from '../files';
 import { formatDate } from '../lib/format';
-import { colors, fonts } from '../theme';
+import { setEar, useMusic, type Ear } from '../music';
+import { themed } from '../theme';
 import { speak } from '../voice';
 
-export function SettingsScreen({ onBack, onSetup }: { onBack: () => void; onSetup: () => void }) {
+type Props = { onBack: () => void; onSetup: () => void; onVoice: () => void };
+
+export function SettingsScreen({ onBack, onSetup, onVoice }: Props) {
+  const styles = useStyles();
+  useMusic();
+  const ear = (getSetting('ear') ?? 'both') as Ear;
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [lastBackup, setLastBackup] = useState(() => getSetting('lastBackup'));
@@ -45,6 +52,10 @@ export function SettingsScreen({ onBack, onSetup }: { onBack: () => void; onSetu
     <Page>
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20 }}>
         <Title>Settings</Title>
+        <Section title="Look">
+          <LookPicker />
+        </Section>
+
         <Section title="While running">
           <Toggle setting="autoPause" label="Auto-pause" about="Stops the clock while you stand still. Applies from your next run." />
           <Toggle setting="voice" label="Voice each kilometre" about="Says your time and pace after every kilometre." />
@@ -53,6 +64,24 @@ export function SettingsScreen({ onBack, onSetup }: { onBack: () => void; onSetu
             label="Try the voice"
             onPress={() => speak('2 kilometres. Time, 11 minutes 4 seconds. Last kilometre, 5 minutes 31 seconds.')}
           />
+          <Toggle setting="directions" label="Spoken directions" about="Says each turn when you follow a route." />
+          <Toggle setting="lit" label="Prefer lit streets" about="Routes choose streets with lights where they can." />
+          <Button kind="outline" label="Voice commands" onPress={onVoice} />
+        </Section>
+
+        <Section title="Sound in">
+          <Choices
+            value={ear}
+            options={[
+              { id: 'both', name: 'Both ears' },
+              { id: 'left', name: 'Left' },
+              { id: 'right', name: 'Right' },
+            ]}
+            onChoose={setEar}
+          />
+          <Text style={styles.body}>
+            One ear plays the whole song, with both sides mixed together, and leaves the other free for traffic and company.
+          </Text>
         </Section>
 
         <Section title="Backup">
@@ -83,31 +112,7 @@ export function SettingsScreen({ onBack, onSetup }: { onBack: () => void; onSetu
   );
 }
 
-function Toggle({ setting, label, about }: { setting: 'autoPause' | 'voice'; label: string; about: string }) {
-  const [on, setOn] = useState(() => isOn(setting));
-  return (
-    <View style={styles.toggle}>
-      <View style={{ flex: 1, gap: 2 }}>
-        <Text style={styles.label}>{label}</Text>
-        <Text style={styles.body}>{about}</Text>
-      </View>
-      <Switch
-        accessibilityLabel={label}
-        value={on}
-        onValueChange={(v) => {
-          setOn(v);
-          setSetting(setting, v ? '1' : '0');
-        }}
-        trackColor={{ true: colors.track, false: colors.line }}
-        thumbColor={colors.white}
-      />
-    </View>
-  );
-}
-
-const styles = StyleSheet.create({
-  toggle: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingVertical: 4 },
-  label: { fontFamily: fonts.textBold, fontSize: 17, color: colors.ink },
-  body: { fontFamily: fonts.text, fontSize: 16, lineHeight: 23, color: colors.inkSoft },
-  message: { fontFamily: fonts.textBold, fontSize: 16, lineHeight: 22, color: colors.ink, backgroundColor: colors.flag, borderRadius: 12, padding: 14 },
-});
+const useStyles = themed(({ colors, fonts, radius }) => ({
+  body: { fontFamily: fonts.text, fontSize: 16, lineHeight: 23, color: colors.soft },
+  message: { fontFamily: fonts.textBold, fontSize: 16, lineHeight: 22, color: colors.ink, backgroundColor: colors.field, borderRadius: 12, padding: 14 },
+}));

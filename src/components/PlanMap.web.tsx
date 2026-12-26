@@ -1,0 +1,67 @@
+import { useEffect, useRef } from 'react';
+import { View } from 'react-native';
+import { config } from '../config';
+import { boundsAround, toDots, toLine, type Bounds } from '../lib/geo';
+import type { PlanMapProps } from '../lib/planmap';
+import { useLook } from '../theme';
+import { DrawLayer } from './DrawLayer';
+
+/** PC version only: the planning map, drawn by MapLibre for browsers. */
+export function PlanMap(props: PlanMapProps) {
+  const { colors, dark } = useLook();
+  const box = useRef<any>(null);
+  const map = useRef<any>(null);
+  const latest = useRef(props);
+  latest.current = props;
+  const { line, outline, pins, fit, drawing } = props;
+
+  const bounds = (): Bounds | null => {
+    const b = map.current?.getBounds();
+    return b ? [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()] : null;
+  };
+  const update = () => {
+    const m = map.current;
+    if (!m?.getSource('route')) return;
+    m.getSource('outline').setData(toLine(latest.current.outline));
+    m.getSource('route').setData(toLine(latest.current.line));
+    m.getSource('pins').setData(toDots(latest.current.pins));
+  };
+
+  useEffect(() => {
+    const { centre } = latest.current;
+    const m = new (window as any).maplibregl.Map({
+      container: box.current,
+      style: dark ? config.mapStyleDark : config.mapStyle,
+      center: [centre.lon, centre.lat],
+      zoom: 13.5,
+      dragRotate: false,
+      attributionControl: { compact: true },
+    });
+    map.current = m;
+    m.on('load', () => {
+      const empty = { type: 'FeatureCollection', features: [] };
+      for (const id of ['outline', 'route', 'pins']) m.addSource(id, { type: 'geojson', data: empty });
+      const layout = { 'line-join': 'round', 'line-cap': 'round' };
+      m.addLayer({ id: 'outline', type: 'line', source: 'outline', layout, paint: { 'line-color': colors.ink, 'line-width': 2.5, 'line-dasharray': [1, 2] } });
+      m.addLayer({ id: 'edge', type: 'line', source: 'route', layout, paint: { 'line-color': colors.bg, 'line-width': 8 } });
+      m.addLayer({ id: 'line', type: 'line', source: 'route', layout, paint: { 'line-color': colors.accent, 'line-width': 5 } });
+      m.addLayer({ id: 'pins', type: 'circle', source: 'pins', paint: { 'circle-color': colors.accent, 'circle-radius': 8, 'circle-stroke-color': colors.bg, 'circle-stroke-width': 3 } });
+      update();
+    });
+    m.on('click', (e: any) => latest.current.onTap({ lat: e.lngLat.lat, lon: e.lngLat.lng }));
+    m.on('moveend', () => latest.current.onMove(bounds()!));
+    return () => m.remove();
+  }, [dark, colors]);
+
+  useEffect(update, [line, outline, pins]);
+  useEffect(() => {
+    if (fit) map.current?.fitBounds(boundsAround(fit), { padding: 40, duration: 600 });
+  }, [fit]);
+
+  return (
+    <View style={{ flex: 1, overflow: 'hidden', backgroundColor: colors.line }}>
+      <View ref={box} style={{ flex: 1 }} />
+      {drawing && <DrawLayer bounds={bounds} onDraw={props.onDraw} />}
+    </View>
+  );
+}

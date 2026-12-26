@@ -1,0 +1,147 @@
+import { createAudioPlaylist, setAudioModeAsync, type AudioPlaylist } from 'expo-audio';
+import { useSyncExternalStore } from 'react';
+import { config } from './config';
+import { getSetting, setSetting } from './db';
+import type { Song } from './lib/songs';
+
+/** The music player. Like the recorder it lives outside the screens, so it plays on with the screen locked. */
+export type MusicState = {
+  queue: Song[];
+  index: number;
+  playing: boolean;
+  /** Seconds */
+  position: number;
+  duration: number;
+  error: string | null;
+  /** The music is almost off, so you can talk to someone. */
+  talking: boolean;
+  ear: Ear;
+};
+
+export type Ear = 'both' | 'left' | 'right';
+
+/** More than a day of music. Longer lists only make starting slower. */
+const MAX_QUEUE = 500;
+
+const silent = { queue: [] as Song[], index: 0, playing: false, position: 0, duration: 0, error: null as string | null };
+let state: MusicState = { ...silent, talking: false, ear: 'both' };
+let ducked = false;
+let playlist: AudioPlaylist | null = null;
+let failures = 0;
+const listeners = new Set<() => void>();
+
+function set(change: Partial<MusicState>) {
+  state = { ...state, ...change };
+  listeners.forEach((l) => l());
+}
+
+export const getMusic = () => state;
+
+export function useMusic() {
+  return useSyncExternalStore((l) => {
+    listeners.add(l);
+    return () => listeners.delete(l);
+  }, getMusic, getMusic);
+}
+
+const label = (song: Song) => ({ title: song.title, artist: song.artist ?? undefined });
+
+/** Plays the list, starting with song number `start`, and goes round again at the end. */
+export async function playSongs(songs: Song[], start = 0) {
+  if (songs.length === 0) return;
+  const queue = [...songs.slice(start), ...songs.slice(0, start)].slice(0, MAX_QUEUE);
+  stopMusic();
+  failures = 0;
+  try {
+    // Other music apps stop when this one starts.
+    await setAudioModeAsync({ shouldPlayInBackground: true, playsInSilentMode: true, interruptionMode: 'doNotMix' });
+    const list = createAudioPlaylist({ sources: queue.map((s) => ({ uri: s.uri, name: s.title })), loop: 'all', updateInterval: 1000 });
+    playlist = list;
+    set({ ear: savedEar(), talking: false });
+    applySound();
+    set({ ...silent, queue });
+    list.addListener('trackChanged', ({ currentIndex }) => {
+      if (playlist !== list) return;
+      set({ index: currentIndex, position: 0 });
+      list.updateLockScreenMetadata(label(queue[currentIndex]));
+    });
+    list.addListener('playlistStatusUpdate', (status) => {
+      if (playlist !== list) return;
+      if ((status as { error?: unknown }).error) return skipBroken();
+      if (status.currentTime > 1) failures = 0;
+      set({ playing: status.playing, index: status.currentIndex, position: status.currentTime, duration: status.duration || 0 });
+    });
+    list.setActiveForLockScreen(true, label(queue[0]), {
+      showNextTrack: true,
+      showPreviousTrack: true,
+      showSeekForward: false,
+      showSeekBackward: false,
+    });
+    list.play();
+  } catch (e) {
+    stopMusic();
+    set({ error: `Couldn’t play: ${e instanceof Error ? e.message : String(e)}` });
+  }
+}
+
+/** Some files can't be played. Move on, but give up if none of them work. */
+function skipBroken() {
+  if (++failures > 5 || failures >= state.queue.length) {
+    stopMusic();
+    set({ error: 'These files can’t be played.' });
+    return;
+  }
+  playlist?.next();
+  playlist?.play();
+}
+
+export function togglePlay() {
+  if (state.playing) playlist?.pause();
+  else playlist?.play();
+}
+
+export const nextSong = () => playlist?.next();
+
+/** Goes to the start of the song, or to the song before if it has only just begun. */
+export function previousSong() {
+  if (state.position > 4) playlist?.seekTo(0);
+  else playlist?.previous();
+}
+
+export function stopMusic() {
+  const old = playlist;
+  playlist = null;
+  if (old) {
+    old.pause();
+    old.clearLockScreenControls();
+    old.destroy();
+  }
+  set(silent);
+}
+
+/** Turns the music down while the voice speaks or the phone listens, and up again after. */
+export function duck(on: boolean) {
+  ducked = on;
+  applySound();
+}
+
+export function setTalking(on: boolean) {
+  set({ talking: on });
+  applySound();
+}
+
+const savedEar = () => (getSetting('ear') as Ear | null) ?? 'both';
+
+/** Plays music and voice in one ear, so the other stays free for traffic or company. */
+export function setEar(ear: Ear) {
+  setSetting('ear', ear);
+  set({ ear });
+  applySound();
+}
+
+/** `setEar` on the player is our own addition, see patches/. The PC version doesn't have it. */
+function applySound() {
+  if (!playlist) return;
+  playlist.volume = state.talking ? config.musicWhileTalking : ducked ? config.musicUnderVoice : 1;
+  (playlist as { setEar?: (ear: Ear) => void }).setEar?.(savedEar());
+}

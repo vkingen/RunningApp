@@ -1,0 +1,110 @@
+diff --git a/node_modules/expo-audio/android/src/main/java/expo/modules/audio/AudioModule.kt b/node_modules/expo-audio/android/src/main/java/expo/modules/audio/AudioModule.kt
+index 6c81fce..6a203c2 100644
+--- a/node_modules/expo-audio/android/src/main/java/expo/modules/audio/AudioModule.kt
++++ b/node_modules/expo-audio/android/src/main/java/expo/modules/audio/AudioModule.kt
+@@ -1041,6 +1041,10 @@ class AudioModule : Module() {
+         }
+       }
+ 
++      Function("setEar") { playlist: AudioPlaylist, ear: String ->
++        playlist.setEar(ear)
++      }
++
+       Function("next") { playlist: AudioPlaylist ->
+         runOnMain {
+           playlist.next()
+diff --git a/node_modules/expo-audio/android/src/main/java/expo/modules/audio/AudioPlaylist.kt b/node_modules/expo-audio/android/src/main/java/expo/modules/audio/AudioPlaylist.kt
+index bf3f9c5..ae3af6c 100644
+--- a/node_modules/expo-audio/android/src/main/java/expo/modules/audio/AudioPlaylist.kt
++++ b/node_modules/expo-audio/android/src/main/java/expo/modules/audio/AudioPlaylist.kt
+@@ -23,9 +23,10 @@ class AudioPlaylist(
+   appContext: AppContext,
+   initialSources: List<AudioSource>,
+   updateInterval: Double,
+-  dataSourceFactory: DataSource.Factory
++  dataSourceFactory: DataSource.Factory,
++  private val earMixer: EarMixer = EarMixer()
+ ) : BaseAudioPlayer(
+-  player = ExoPlayer.Builder(context)
++  player = ExoPlayer.Builder(context, EarRenderersFactory(context, earMixer))
+     .setLooper(context.mainLooper)
+     .setAudioAttributes(AudioAttributes.DEFAULT, false)
+     .setHandleAudioBecomingNoisy(true)
+@@ -117,6 +118,10 @@ class AudioPlaylist(
+     )
+   }
+ 
++  fun setEar(ear: String) {
++    earMixer.ear = ear
++  }
++
+   fun next() {
+     if (ref.hasNextMediaItem()) {
+       ref.seekToNextMediaItem()
+diff --git a/node_modules/expo-audio/android/src/main/java/expo/modules/audio/EarMixer.kt b/node_modules/expo-audio/android/src/main/java/expo/modules/audio/EarMixer.kt
+new file mode 100644
+index 0000000..7784304
+--- /dev/null
++++ b/node_modules/expo-audio/android/src/main/java/expo/modules/audio/EarMixer.kt
+@@ -0,0 +1,61 @@
++package expo.modules.audio
++
++import android.content.Context
++import androidx.media3.common.C
++import androidx.media3.common.audio.AudioProcessor
++import androidx.media3.common.audio.BaseAudioProcessor
++import androidx.media3.common.util.UnstableApi
++import androidx.media3.exoplayer.DefaultRenderersFactory
++import androidx.media3.exoplayer.audio.AudioSink
++import androidx.media3.exoplayer.audio.DefaultAudioSink
++import java.nio.ByteBuffer
++
++/**
++ * Added for RunningApp: plays music in one ear. Both stereo sides are mixed together first, so nothing in
++ * the music goes missing. `ear` is "both", "left" or "right" and can change while a song plays.
++ */
++@UnstableApi
++class EarMixer : BaseAudioProcessor() {
++  @Volatile
++  var ear: String = "both"
++
++  override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
++    val supported = inputAudioFormat.encoding == C.ENCODING_PCM_16BIT && inputAudioFormat.channelCount in 1..2
++    // Anything unusual, such as surround sound, passes through unchanged.
++    if (!supported) return AudioProcessor.AudioFormat.NOT_SET
++    return AudioProcessor.AudioFormat(inputAudioFormat.sampleRate, 2, C.ENCODING_PCM_16BIT)
++  }
++
++  override fun queueInput(inputBuffer: ByteBuffer) {
++    val mono = inputAudioFormat.channelCount == 1
++    val frames = inputBuffer.remaining() / (if (mono) 2 else 4)
++    val output = replaceOutputBuffer(frames * 4)
++    val side = ear
++    repeat(frames) {
++      val left = inputBuffer.short
++      val right = if (mono) left else inputBuffer.short
++      if (side == "both") {
++        output.putShort(left)
++        output.putShort(right)
++      } else {
++        val mixed = ((left.toInt() + right.toInt()) / 2).toShort()
++        output.putShort(if (side == "left") mixed else 0.toShort())
++        output.putShort(if (side == "right") mixed else 0.toShort())
++      }
++    }
++    output.flip()
++  }
++}
++
++@UnstableApi
++class EarRenderersFactory(context: Context, private val mixer: EarMixer) : DefaultRenderersFactory(context) {
++  override fun buildAudioSink(
++    context: Context,
++    enableFloatOutput: Boolean,
++    enableAudioOutputPlaybackParams: Boolean
++  ): AudioSink {
++    return DefaultAudioSink.Builder(context)
++      .setAudioProcessors(arrayOf<AudioProcessor>(mixer))
++      .build()
++  }
++}

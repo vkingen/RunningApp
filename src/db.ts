@@ -1,7 +1,9 @@
-import { openDatabaseSync, type SQLiteDatabase } from 'expo-sqlite';
+import { openDatabaseSync, type SQLiteDatabase } from './platform/sqlite';
 import { config } from './config';
 import { fastest } from './lib/analysis';
 import { RunTracker } from './lib/tracker';
+import type { Plan } from './lib/plan';
+import { countSteps, wasRecording, type StepSample } from './lib/steps';
 import type { GpsPoint, RunEvent } from './lib/types';
 
 export type SavedRun = {
@@ -14,6 +16,8 @@ export type SavedRun = {
   autoPause: number;
   name: string | null;
   notes: string | null;
+  /** Null when the phone didn't count */
+  steps: number | null;
 };
 
 export type Best = { distance: number; ms: number; runId: number; startedAt: number };
@@ -75,6 +79,22 @@ function db() {
       `);
     });
   }
+  if (version < 3) {
+    d.withTransactionSync(() => {
+      d.execSync(`
+        ALTER TABLE runs ADD COLUMN steps INTEGER;
+        CREATE TABLE step_samples (
+          run_id INTEGER NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
+          t INTEGER NOT NULL,
+          total INTEGER NOT NULL
+        );
+        CREATE INDEX step_samples_run ON step_samples(run_id, t);
+        CREATE TABLE days (day TEXT PRIMARY KEY, steps INTEGER NOT NULL);
+        CREATE TABLE plans (id INTEGER PRIMARY KEY AUTOINCREMENT, saved_at INTEGER NOT NULL, plan TEXT NOT NULL);
+        PRAGMA user_version = 3;
+      `);
+    });
+  }
   connection = d;
   return d;
 }
@@ -95,6 +115,16 @@ export function addPoint(runId: number, p: GpsPoint) {
     'INSERT INTO points (run_id, t, lat, lon, acc, alt, speed, heading) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
     runId, p.t, p.lat, p.lon, p.acc, p.alt, p.speed, p.heading,
   );
+}
+
+export function addStepSample(runId: number, [t, total]: StepSample) {
+  db().runSync('INSERT INTO step_samples (run_id, t, total) VALUES (?, ?, ?)', runId, t, total);
+}
+
+export function loadStepSamples(runId: number): StepSample[] {
+  return db()
+    .getAllSync<{ t: number; total: number }>('SELECT t, total FROM step_samples WHERE run_id = ? ORDER BY t', runId)
+    .map(({ t, total }) => [t, total]);
 }
 
 /** A run that was started but never finished, for example because the phone closed the app. */
@@ -125,7 +155,12 @@ export function calculateRun(run: { id: number; autoPause: number }) {
   const tracker = replay(run);
   const end = events[events.length - 1]?.t ?? 0;
   const d = db();
+  const samples = loadStepSamples(run.id);
   d.withTransactionSync(() => {
+    // Without samples keep what is there: a restored backup only has the total.
+    if (samples.length > 1) {
+      d.runSync('UPDATE runs SET steps = ? WHERE id = ?', countSteps(samples, (t) => wasRecording(events, t)), run.id);
+    }
     d.runSync(
       `UPDATE runs SET finished = 1, distance_m = ?, moving_ms = ?, point_count = ?, longest_gap_ms = ?, calculation = ?
        WHERE id = ?`,
@@ -153,7 +188,7 @@ export function recalculateOldRuns() {
 // Saved runs
 
 const RUN = `SELECT id, started_at AS startedAt, distance_m AS distanceM, moving_ms AS movingMs, point_count AS pointCount,
-  longest_gap_ms AS longestGapMs, auto_pause AS autoPause, name, notes FROM runs WHERE finished = 1`;
+  longest_gap_ms AS longestGapMs, auto_pause AS autoPause, name, notes, steps FROM runs WHERE finished = 1`;
 
 export function listRuns() {
   return db().getAllSync<SavedRun>(`${RUN} ORDER BY started_at DESC`);
@@ -194,13 +229,56 @@ export function setSetting(key: string, value: string) {
   db().runSync('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)', key, value);
 }
 
-/** On unless you turned it off. */
-export function isOn(key: 'autoPause' | 'voice') {
-  return getSetting(key) !== '0';
+export type Switch = 'autoPause' | 'voice' | 'directions' | 'lit';
+
+/** On unless you turned it off, except the ones that start off. */
+export function isOn(key: Switch) {
+  const value = getSetting(key);
+  return value === null ? key !== 'lit' : value !== '0';
 }
 
 export function weeklyGoalKm() {
   return Number(getSetting('weeklyGoalKm') ?? config.defaultWeeklyGoalKm);
+}
+
+export function stepGoal() {
+  return Number(getSetting('stepGoal') ?? config.defaultStepGoal);
+}
+
+// Steps per day. Google forgets them after ten days, so the app keeps its own copy.
+
+export function saveDays(days: Map<string, number>) {
+  const d = db();
+  d.withTransactionSync(() => {
+    for (const [day, steps] of days) {
+      d.runSync(
+        'INSERT INTO days (day, steps) VALUES (?, ?) ON CONFLICT(day) DO UPDATE SET steps = MAX(steps, excluded.steps)',
+        day, Math.round(steps),
+      );
+    }
+  });
+}
+
+export function loadDays() {
+  return new Map(db().getAllSync<{ day: string; steps: number }>('SELECT day, steps FROM days ORDER BY day').map((d) => [d.day, d.steps]));
+}
+
+// Saved routes
+
+export type SavedPlan = { id: number; plan: Plan };
+
+export function savePlan(plan: Plan) {
+  return db().runSync('INSERT INTO plans (saved_at, plan) VALUES (?, ?)', Date.now(), JSON.stringify(plan)).lastInsertRowId;
+}
+
+export function listPlans(): SavedPlan[] {
+  return db()
+    .getAllSync<{ id: number; plan: string }>('SELECT id, plan FROM plans ORDER BY id DESC')
+    .map(({ id, plan }) => ({ id, plan: JSON.parse(plan) }));
+}
+
+export function deletePlan(id: number) {
+  db().runSync('DELETE FROM plans WHERE id = ?', id);
 }
 
 // Backup
@@ -210,6 +288,7 @@ type RunBackup = {
   autoPause: number;
   name: string | null;
   notes: string | null;
+  steps?: number | null;
   events: [string, number][];
   /** t, lat, lon, accuracy, altitude, speed, heading */
   points: (number | null)[][];
@@ -223,6 +302,7 @@ export function createBackup() {
       autoPause: r.autoPause,
       name: r.name,
       notes: r.notes,
+      steps: r.steps,
       events: loadEvents(r.id).map((e) => [e.type, e.t]),
       points: loadPoints(r.id).map((p) => [
         p.t, round(p.lat, 7), round(p.lon, 7), round(p.acc, 1), round(p.alt, 1), round(p.speed, 2), round(p.heading, 1),
@@ -230,7 +310,8 @@ export function createBackup() {
     };
     return JSON.stringify(run);
   });
-  return `{"app":"RunningApp","version":1,"weeklyGoalKm":${weeklyGoalKm()},"runs":[\n${runs.join(',\n')}\n]}`;
+  const extra = `"days":${JSON.stringify([...loadDays()])},"plans":${JSON.stringify(listPlans().map((p) => p.plan))}`;
+  return `{"app":"RunningApp","version":1,"weeklyGoalKm":${weeklyGoalKm()},${extra},"runs":[\n${runs.join(',\n')}\n]}`;
 }
 
 function round(n: number | null, digits: number) {
@@ -239,7 +320,7 @@ function round(n: number | null, digits: number) {
 
 /** Adds the runs from a backup. Runs you already have are left alone. */
 export function restoreBackup(text: string) {
-  let backup: { app?: string; version?: number; weeklyGoalKm?: number; runs?: RunBackup[] };
+  let backup: { app?: string; version?: number; weeklyGoalKm?: number; runs?: RunBackup[]; days?: [string, number][]; plans?: Plan[] };
   try {
     backup = JSON.parse(text);
   } catch {
@@ -261,8 +342,8 @@ export function restoreBackup(text: string) {
       }
       const autoPause = run.autoPause ? 1 : 0;
       const id = d.runSync(
-        'INSERT INTO runs (started_at, finished, auto_pause, name, notes) VALUES (?, 1, ?, ?, ?)',
-        run.startedAt, autoPause, run.name ?? null, run.notes ?? null,
+        'INSERT INTO runs (started_at, finished, auto_pause, name, notes, steps) VALUES (?, 1, ?, ?, ?, ?)',
+        run.startedAt, autoPause, run.name ?? null, run.notes ?? null, run.steps ?? null,
       ).lastInsertRowId;
       for (const [type, t] of run.events) addEvent(id, { type: type as RunEvent['type'], t });
       // Many rows per statement: a long backup would take minutes one point at a time.
@@ -280,5 +361,11 @@ export function restoreBackup(text: string) {
     }
   });
   added.forEach(calculateRun);
+  if (backup.days) saveDays(new Map(backup.days));
+  if (backup.plans) {
+    const known = new Set(listPlans().map((p) => JSON.stringify(p.plan)));
+    // The newest is first in the backup, and should be saved last.
+    backup.plans.filter((p) => !known.has(JSON.stringify(p))).reverse().forEach(savePlan);
+  }
   return { added: added.length, skipped };
 }

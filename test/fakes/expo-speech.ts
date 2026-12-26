@@ -1,2 +1,6 @@
 export const spoken: string[] = [];
-export const speak = (text: string) => spoken.push(text);
+export let finishSpeaking = () => {};
+export const speak = (text: string, options: { onDone?: () => void } = {}) => {
+  spoken.push(text);
+  finishSpeaking = options.onDone ?? (() => {});
+};
