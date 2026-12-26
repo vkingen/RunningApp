@@ -1,13 +1,22 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
-import { Button, Page, Section, Title } from '../components/ui';
+import { Button, Choices, Page, Section, Title, Toggle } from '../components/ui';
+import { chooseHeadset, setTesting, sync, useHandsFree, type HeadsetChoice } from '../handsFree';
 import { commands } from '../lib/commands';
 import { downloadSpeech, listen, speechSupport, useListening } from '../listening';
+import { phone } from '../platform/phone';
 import { themed } from '../theme';
 
 const GROUPS = [...new Set(commands.map((c) => c.group))];
 // "Stop talking" is checked first but reads better after "Talk".
 const shown = [...commands].sort((a, b) => Number(a.id === 'talkOff') - Number(b.id === 'talkOff'));
+
+const BUTTONS: { id: HeadsetChoice; name: string }[] = [
+  { id: 'off', name: 'Off' },
+  { id: 'previous', name: 'Previous' },
+  { id: 'next', name: 'Next' },
+  { id: 'playPause', name: 'Play/pause' },
+];
 
 /** A place to try voice commands. The same button is on the running screen. */
 export function VoiceScreen({ onBack }: { onBack: () => void }) {
@@ -15,6 +24,12 @@ export function VoiceScreen({ onBack }: { onBack: () => void }) {
   const { status, heard, command, reply } = useListening();
   const [support] = useState(speechSupport);
   const [message, setMessage] = useState<string | null>(null);
+  const { headset, pressed, presses } = useHandsFree();
+  const [allowed, setAllowed] = useState(true);
+  useEffect(() => {
+    setTesting(true);
+    return () => setTesting(false);
+  }, []);
   const known = commands.find((c) => c.id === command);
 
   return (
@@ -32,6 +47,41 @@ export function VoiceScreen({ onBack }: { onBack: () => void }) {
           {known && <Text style={styles.body}>Understood as: {known.say}</Text>}
           {reply && <Text style={styles.reply}>{reply}</Text>}
         </View>
+
+        <Section title="Big button on the lock screen">
+          <Toggle
+            setting="lockButton"
+            label="Show it during a run"
+            about="Lock the phone while this app is open. When you wake it, one big button fills the screen."
+            onChange={() => sync()}
+          />
+          <Text style={styles.body}>
+            Xiaomi phones block this until you allow it. Open the permissions, find “Show on Lock screen” and turn it on. Then
+            lock and wake the phone here to try it.
+          </Text>
+          <Button kind="outline" label="Open permissions" onPress={() => phone.openLockScreenPermission()} />
+        </Section>
+
+        <Section title="Headphone button">
+          <Text style={styles.body}>
+            Choose the button that starts a command during a run. On many wireless earbuds, a double press sends Next and a
+            triple press sends Previous. Your choice no longer controls the music while you run.
+          </Text>
+          <Choices value={headset} options={BUTTONS} onChoose={(id) => chooseHeadset(id).then(setAllowed)} />
+          {!allowed && <Text style={styles.reply}>The app isn’t allowed to use the microphone. Turn it on in the app’s settings.</Text>}
+          <View accessibilityLiveRegion="polite" style={[styles.result, { minHeight: 0, marginVertical: 0 }]}>
+            <Text style={styles.heard}>
+              {pressed ? `${BUTTONS.find((b) => b.id === pressed)!.name}${presses > 1 ? `, press ${presses}` : ''}` : 'Press a button on your headphones'}
+            </Text>
+            <Text style={styles.body}>
+              {!pressed
+                ? 'The button that arrives shows up here.'
+                : pressed === headset
+                  ? 'This one starts listening.'
+                  : 'This one isn’t your chosen button.'}
+            </Text>
+          </View>
+        </Section>
 
         {GROUPS.map((group) => (
           <Section key={group} title={group}>

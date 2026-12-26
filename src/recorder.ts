@@ -54,6 +54,10 @@ export function getRecorder() {
   return state;
 }
 
+export function onRecorderChange(listener: () => void) {
+  listeners.add(listener);
+}
+
 export function useRecorder() {
   return useSyncExternalStore(
     (l) => {

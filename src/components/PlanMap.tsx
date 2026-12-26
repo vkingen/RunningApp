@@ -1,5 +1,5 @@
-import { Camera, GeoJSONSource, Layer, Map, type MapRef } from '@maplibre/maplibre-react-native';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Camera, GeoJSONSource, Layer, Map, type CameraRef, type MapRef } from '@maplibre/maplibre-react-native';
+import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { config } from '../config';
 import { boundsAround, toDots, toLine, type Bounds } from '../lib/geo';
@@ -8,10 +8,17 @@ import { themed, useLook } from '../theme';
 import { DrawLayer } from './DrawLayer';
 
 /** The map for planning: tap a place, move it around, or draw on it. */
-export function PlanMap({ centre, line, outline, pins, fit, drawing, onTap, onMove, onDraw }: PlanMapProps) {
+export function PlanMap({ centre, line, outline, pins, here, fit, drawing, onTap, onMove, onDraw }: PlanMapProps) {
   const styles = useStyles();
   const { colors, dark } = useLook();
   const map = useRef<MapRef>(null);
+  const camera = useRef<CameraRef>(null);
+  const [start] = useState(centre);
+  const [loaded, setLoaded] = useState(false);
+  // Showing a result makes the map lower. Fit once more then, or the bottom of the route is cut off.
+  const [settled, setSettled] = useState(0);
+  const fittedAt = useRef(0);
+  useEffect(() => void (fittedAt.current = Date.now()), [fit]);
   const bounds = useRef<Bounds | null>(null);
   const [failed, setFailed] = useState(false);
 
@@ -19,18 +26,17 @@ export function PlanMap({ centre, line, outline, pins, fit, drawing, onTap, onMo
     if (drawing) map.current?.getBounds().then((b) => (bounds.current = b as Bounds)).catch(() => {});
   }, [drawing]);
 
-  const camera = useMemo(
-    () =>
-      fit ? (
-        <Camera bounds={boundsAround(fit)} padding={{ top: 40, right: 40, bottom: 40, left: 40 }} duration={600} easing="ease" />
-      ) : (
-        <Camera initialViewState={{ center: [centre.lon, centre.lat], zoom: 13.5 }} />
-      ),
-    [fit],
-  );
+  useEffect(() => {
+    if (!fit || !loaded) return;
+    camera.current?.fitBounds(boundsAround(fit, fit.length === 1 ? 1500 : 200), {
+      padding: { top: 40, right: 40, bottom: 40, left: 40 },
+      duration: 600,
+      easing: 'ease',
+    });
+  }, [fit, loaded, settled]);
 
   return (
-    <View style={styles.box}>
+    <View style={styles.box} onLayout={() => Date.now() - fittedAt.current < 1500 && setSettled((n) => n + 1)}>
       <Map
         ref={map}
         style={StyleSheet.absoluteFill}
@@ -49,23 +55,40 @@ export function PlanMap({ centre, line, outline, pins, fit, drawing, onTap, onMo
           onMove(bounds.current);
         }}
         onDidFailLoadingMap={() => setFailed(true)}
+        onDidFinishLoadingStyle={() => setLoaded(true)}
         onDidFinishLoadingMap={() => setFailed(false)}
       >
-        {camera}
-        <GeoJSONSource id="outline" data={toLine(outline)}>
-          <Layer id="outline-line" type="line" layout={ROUND} paint={{ 'line-color': colors.ink, 'line-width': 2.5, 'line-dasharray': [1, 2] }} />
-        </GeoJSONSource>
-        <GeoJSONSource id="route" data={toLine(line)}>
-          <Layer id="route-edge" type="line" layout={ROUND} paint={{ 'line-color': colors.bg, 'line-width': 8 }} />
-          <Layer id="route-line" type="line" layout={ROUND} paint={{ 'line-color': colors.accent, 'line-width': 5 }} />
-        </GeoJSONSource>
-        <GeoJSONSource id="pins" data={toDots(pins)}>
-          <Layer
-            id="pins-dot"
-            type="circle"
-            paint={{ 'circle-color': colors.accent, 'circle-radius': 8, 'circle-stroke-color': colors.bg, 'circle-stroke-width': 3 }}
-          />
-        </GeoJSONSource>
+        <Camera ref={camera} initialViewState={{ center: [start.lon, start.lat], zoom: 13.5 }} />
+        {outline.length > 1 && (
+          <GeoJSONSource id="outline" data={toLine(outline)}>
+            <Layer id="outline-line" type="line" layout={ROUND} paint={{ 'line-color': colors.ink, 'line-width': 2.5, 'line-dasharray': [1, 2] }} />
+          </GeoJSONSource>
+        )}
+        {line.length > 1 && (
+          <GeoJSONSource id="route" data={toLine(line)}>
+            <Layer id="route-edge" type="line" layout={ROUND} paint={{ 'line-color': colors.bg, 'line-width': 8 }} />
+            <Layer id="route-line" type="line" layout={ROUND} paint={{ 'line-color': colors.accent, 'line-width': 5 }} />
+          </GeoJSONSource>
+        )}
+        {pins.length > 0 && (
+          <GeoJSONSource id="pins" data={toDots(pins)}>
+            <Layer
+              id="pins-dot"
+              type="circle"
+              paint={{ 'circle-color': colors.accent, 'circle-radius': 8, 'circle-stroke-color': colors.bg, 'circle-stroke-width': 3 }}
+            />
+          </GeoJSONSource>
+        )}
+        {here && (
+          <GeoJSONSource id="here" data={toDots([here])}>
+            <Layer id="here-ring" type="circle" paint={{ 'circle-color': colors.accent, 'circle-opacity': 0.22, 'circle-radius': 20 }} />
+            <Layer
+              id="here-dot"
+              type="circle"
+              paint={{ 'circle-color': colors.accent, 'circle-radius': 7, 'circle-stroke-color': '#fff', 'circle-stroke-width': 3 }}
+            />
+          </GeoJSONSource>
+        )}
       </Map>
       {drawing && <DrawLayer bounds={() => bounds.current} onDraw={onDraw} />}
       {failed && (

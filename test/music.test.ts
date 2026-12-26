@@ -1,5 +1,5 @@
 import { beforeEach, expect, it } from 'vitest';
-import { onlySongs, search, shuffled, toSong } from '../src/lib/songs';
+import { addSongs, findAgain, folders, onlySongs, search, shuffled, toSong, withTags } from '../src/lib/songs';
 import { duck, getMusic, nextSong, playSongs, previousSong, setEar, setTalking, stopMusic, togglePlay } from '../src/music';
 import { speak } from '../src/voice';
 
@@ -90,4 +90,31 @@ it('keeps the music down while talking, also after the voice has spoken', async 
   expect(players[0].volume).toBeLessThan(0.1);
   setTalking(false);
   expect(players[0].volume).toBe(1);
+});
+
+const lib = [
+  toSong('1', 'a.mp3', 200, 'Music/Running/Fast/'), toSong('2', 'b.mp3', 200, 'Music/Running/Fast'),
+  toSong('3', 'c.mp3', 200, 'Music/Running/Slow'), toSong('4', 'd.mp3', 200, 'Music/Calm'), toSong('5', 'e.mp3', 200),
+];
+
+it('lists folders with everything inside them', () => {
+  expect(folders(lib).map((f) => [f.path, f.songs.length])).toEqual([
+    ['Music', 4], ['Music/Calm', 1], ['Music/Running', 3], ['Music/Running/Fast', 2], ['Music/Running/Slow', 1],
+  ]);
+  // Android's outer folder only repeats the one inside it.
+  const deep = lib.slice(0, 2).map((s) => ({ ...s, folder: `storage/emulated/0/${s.folder}` }));
+  expect(folders(deep).map((f) => f.name)).toEqual(['Fast']);
+  expect(search(lib, 'calm')).toHaveLength(1);
+});
+
+it('adds songs once and finds them again after they moved', () => {
+  const list = addSongs(addSongs([], lib.slice(0, 3)), [...lib.slice(1, 4), lib[3]]);
+  expect(list.map((s) => s.uri)).toEqual(['1', '2', '3', '4']);
+  const later = [toSong('91', 'a.mp3', 200, 'Music/Running/Fast'), toSong('2', 'b.mp3', 200), toSong('93', 'c.mp3', 200, 'New')];
+  expect(findAgain(list, later).map((s) => s.uri)).toEqual(['91', '2', '93']);
+});
+
+it('prefers the title and artist inside the file', () => {
+  expect(withTags(lib[0], 'Real', 'Someone')).toMatchObject({ title: 'Real', artist: 'Someone' });
+  expect(withTags(toSong('', 'Zed - Night.mp3', 1), 'Zed - Night', '<unknown>')).toMatchObject({ title: 'Night', artist: 'Zed' });
 });

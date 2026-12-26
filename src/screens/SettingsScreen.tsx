@@ -66,7 +66,7 @@ export function SettingsScreen({ onBack, onSetup, onVoice }: Props) {
           />
           <Toggle setting="directions" label="Spoken directions" about="Says each turn when you follow a route." />
           <Toggle setting="lit" label="Prefer lit streets" about="Routes choose streets with lights where they can." />
-          <Button kind="outline" label="Voice commands" onPress={onVoice} />
+          <Button kind="outline" label="Voice commands and buttons" onPress={onVoice} />
         </Section>
 
         <Section title="Sound in">

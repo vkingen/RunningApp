@@ -45,8 +45,11 @@ export const config = {
 
   /** Free route service run by FOSSGIS. Fine for personal use and testing, not for a published app. */
   routeService: 'https://valhalla1.openstreetmap.de/route',
-  /** Free address search from Komoot. The same applies. */
+  /** Free address search from Komoot, and OpenStreetMap's own for when that is down. The same applies. */
   searchService: 'https://photon.komoot.io/api/',
+  searchBackup: 'https://nominatim.openstreetmap.org/search',
+  /** The free services want to know which app is asking. */
+  appName: 'RunningApp/0.6 (personal project; github.com/vkingen/RunningApp)',
 
   /** Daily step goal until you choose your own. */
   defaultStepGoal: 8000,

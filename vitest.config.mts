@@ -9,6 +9,8 @@ export default defineConfig({
       'expo-sqlite': fake('expo-sqlite'),
       expo: fake('expo'),
       'expo-audio': fake('expo-audio'),
+      'expo-speech-recognition': fake('expo-speech-recognition'),
+      'react-native': fake('react-native'),
       'expo-location/next': fake('expo-location-next'),
     },
   },

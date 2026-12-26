@@ -184,6 +184,8 @@ it('counts steps during a run, leaves out pauses, and keeps them in a backup', a
   db.saveDays(new Map([['2026-12-01', 7000]]));
   db.saveDays(new Map([['2026-12-01', 6500]]));
   db.savePlan({ name: 'Mine', kind: 'loop', line: [], lengthM: 1, turns: [] });
+  const list = db.createPlaylist('Fast');
+  db.updatePlaylist({ ...db.getPlaylist(list)!, songs: [{ uri: '1', title: 'A', artist: null, duration: 200, folder: 'Music', file: 'a.mp3' }] });
   const backup = db.createBackup();
   delete (globalThis as any).disk;
   const fresh = await openApp();
@@ -192,6 +194,7 @@ it('counts steps during a run, leaves out pauses, and keeps them in a backup', a
   expect(fresh.db.listRuns()[0].steps).toBe(counted);
   expect(fresh.db.loadDays().get('2026-12-01')).toBe(7000);
   expect(fresh.db.listPlans()).toHaveLength(1);
+  expect(fresh.db.listPlaylists().map((p) => [p.name, p.songs.length])).toEqual([['Fast', 1]]);
 });
 
 it('gives directions along a route, finds a new way, and goes on after the app was closed', async () => {

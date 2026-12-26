@@ -110,14 +110,15 @@ export function decodeLine(text: string): Place[] {
   return line;
 }
 
-export function toLine(places: Place[]): GeoJSON.Feature {
-  return {
-    type: 'Feature',
-    properties: {},
-    geometry: { type: 'LineString', coordinates: places.length > 1 ? places.map((p) => [p.lon, p.lat]) : [] },
-  };
+/** Nothing yet. An empty line isn't valid map data, and some phones then ignore the real line that follows. */
+const EMPTY: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
+
+export function toLine(places: Place[]): GeoJSON.GeoJSON {
+  if (places.length < 2) return EMPTY;
+  return { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: places.map((p) => [p.lon, p.lat]) } };
 }
 
-export function toDots(places: Place[]): GeoJSON.Feature {
+export function toDots(places: Place[]): GeoJSON.GeoJSON {
+  if (!places.length) return EMPTY;
   return { type: 'Feature', properties: {}, geometry: { type: 'MultiPoint', coordinates: places.map((p) => [p.lon, p.lat]) } };
 }

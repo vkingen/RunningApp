@@ -9,16 +9,18 @@ type Stop = Place & { type: 'break' | 'via' };
 export type RouteWishes = { lit: boolean };
 
 let nextAllowed = 0;
+// A browser sends its own name and would refuse the request over this one.
+const HEADERS: Record<string, string> = typeof document === 'undefined' ? { 'User-Agent': config.appName } : {};
 
 /** The free services ask for at most one question per second. */
-async function ask(address: string) {
+async function ask(address: string, patienceMs = 20_000) {
   const wait = nextAllowed - performance.now();
   nextAllowed = Math.max(nextAllowed, performance.now()) + 1100;
   if (wait > 0) await new Promise((r) => setTimeout(r, wait));
   const stop = new AbortController();
-  const timer = setTimeout(() => stop.abort(), 20_000);
+  const timer = setTimeout(() => stop.abort(), patienceMs);
   try {
-    const answer = await fetch(address, { signal: stop.signal });
+    const answer = await fetch(address, { signal: stop.signal, headers: HEADERS });
     return { ok: answer.ok, status: answer.status, body: await answer.json().catch(() => null) };
   } catch {
     throw new Error('Couldn’t reach the route service. Check your internet connection.');
@@ -101,13 +103,37 @@ const EACH = 9;
 export type Found = { name: string; about: string; place: Place };
 
 export async function searchPlaces(text: string, near: Place | null): Promise<Found[]> {
+  const first = await askPhoton(text, near).catch(() => null);
+  if (first?.length) return first;
+  const second = await askNominatim(text, near).catch(() => null);
+  const answer = second ?? first;
+  if (!answer) throw new Error('Address search isn’t answering right now. Tap the map instead.');
+  return answer;
+}
+
+async function askPhoton(text: string, near: Place | null): Promise<Found[]> {
   const bias = near ? `&lat=${near.lat.toFixed(2)}&lon=${near.lon.toFixed(2)}` : '';
-  const { ok, body } = await ask(`${config.searchService}?q=${encodeURIComponent(text)}&limit=6${bias}`);
-  if (!ok || !Array.isArray(body?.features)) throw new Error('Address search isn’t answering. Tap the map instead.');
+  const { ok, body } = await ask(`${config.searchService}?q=${encodeURIComponent(text)}&limit=6${bias}`, 6000);
+  if (!ok || !Array.isArray(body?.features)) throw new Error('No answer');
   return body.features.map(({ properties: p, geometry }: any): Found => {
     const street = [p.street, p.housenumber].filter(Boolean).join(' ');
-    const name = p.name ?? (street || p.city || 'Unnamed place');
-    const about = [...new Set([street, p.district, p.city, p.country])].filter((x) => x && x !== name).join(', ');
-    return { name, about, place: { lat: geometry.coordinates[1], lon: geometry.coordinates[0] } };
+    return found(p.name, street, [p.district, p.city, p.country], geometry.coordinates[1], geometry.coordinates[0]);
   });
+}
+
+async function askNominatim(text: string, near: Place | null): Promise<Found[]> {
+  // Prefers places within about 30 km, but finds others too.
+  const box = near ? `&viewbox=${[near.lon - 0.5, near.lat + 0.3, near.lon + 0.5, near.lat - 0.3].map((n) => n.toFixed(2)).join(',')}` : '';
+  const { ok, body } = await ask(`${config.searchBackup}?format=jsonv2&addressdetails=1&limit=6&q=${encodeURIComponent(text)}${box}`, 10_000);
+  if (!ok || !Array.isArray(body)) throw new Error('No answer');
+  return body.map(({ name, address: a = {}, lat, lon }: any): Found => {
+    const street = [a.road, a.house_number].filter(Boolean).join(' ');
+    return found(name, street, [a.suburb, a.city ?? a.town ?? a.village ?? a.municipality, a.country], Number(lat), Number(lon));
+  });
+}
+
+function found(title: string | undefined, street: string, area: (string | undefined)[], lat: number, lon: number): Found {
+  const name = title || street || area.find(Boolean) || 'Unnamed place';
+  const about = [...new Set([street, ...area])].filter((x) => x && x !== name).join(', ');
+  return { name, about, place: { lat, lon } };
 }

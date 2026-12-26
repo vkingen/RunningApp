@@ -1,5 +1,7 @@
 import { useState, type CSSProperties, type ReactNode } from 'react';
 import { addExampleRuns } from './exampleRuns.web';
+import { getMusic, nextSong, previousSong, togglePlay } from '../music';
+import { lockPhone, pressHeadset, type HeadsetButton } from './phone.web';
 import { setSimulator, useSimulator } from './simulator.web';
 import { clearStorage } from './sqlite.web';
 
@@ -7,6 +9,13 @@ import { clearStorage } from './sqlite.web';
 export function Frame({ children }: { children: ReactNode }) {
   const sim = useSimulator();
   const [note, setNote] = useState('');
+  const [handsNote, setHandsNote] = useState('');
+  const headphones = (button: HeadsetButton) => {
+    if (pressHeadset(button)) return setHandsNote('The app took this press.');
+    if (!getMusic().queue.length) return setHandsNote('Nothing is using this button.');
+    ({ playPause: togglePlay, next: nextSong, previous: previousSong })[button]();
+    setHandsNote('This press went to the music.');
+  };
   return (
     <div style={page}>
       <div style={phone}>{children}</div>
@@ -39,6 +48,17 @@ export function Frame({ children }: { children: ReactNode }) {
           options={[[0, 'Follow it'], [1, 'Take a wrong street']]}
           onChoose={(v) => setSimulator({ astray: v === 1 })}
         />
+        <h2 style={heading}>Without looking</h2>
+        <button
+          style={button(false)}
+          onClick={() => setHandsNote(lockPhone() ? 'Locked. The big button shows during a run.' : 'A real phone would now show its normal lock screen.')}
+        >
+          Lock the phone
+        </button>
+        <button style={button(false)} onClick={() => headphones('playPause')}>Headphones: play/pause</button>
+        <button style={button(false)} onClick={() => headphones('next')}>Next</button>
+        <button style={button(false)} onClick={() => headphones('previous')}>Previous</button>
+        <p style={small}>{handsNote}</p>
         <h2 style={heading}>Saved runs</h2>
         <button
           style={button(false)}
@@ -54,7 +74,7 @@ export function Frame({ children }: { children: ReactNode }) {
         </button>
         <p style={small}>{note}</p>
         <p style={small}>
-          Not possible here: the locked screen, battery use, real GPS accuracy, music in one ear, and finding the songs on your phone. Voice commands need Chrome or Edge.
+          Not possible here: a real locked screen, battery use, real GPS accuracy, music in one ear, and finding the songs on your phone. Voice commands need Chrome or Edge.
         </p>
       </aside>
     </div>

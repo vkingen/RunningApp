@@ -4,7 +4,7 @@ import { decodeLine, distance, fromMetres, lengths, placeAt, screenToPlace, toMe
 import { Navigator } from '../src/lib/navigator';
 import { planFrom, withoutDetours, type Plan } from '../src/lib/plan';
 import { onMap, shapes, startNear, tidy, wordOutline } from '../src/lib/shapes';
-import { routeDrawing, routeLoop, routeTo } from '../src/routing';
+import { routeDrawing, routeLoop, routeTo, searchPlaces } from '../src/routing';
 import { answer, encodeLine } from './streets';
 
 const HOME: Place = { lat: 55.6867, lon: 12.5701 };
@@ -232,4 +232,21 @@ it('explains what went wrong', async () => {
   await expect(settle(routeTo(HOME, at(500, 0), '', false, { lit: false }))).rejects.toThrow('busy');
   vi.stubGlobal('fetch', async () => { throw new TypeError('Network request failed'); });
   await expect(settle(routeTo(HOME, at(500, 0), '', false, { lit: false }))).rejects.toThrow('internet');
+});
+
+it('searches addresses, and asks the second service when the first is down', async () => {
+  const photon = { features: [{ properties: { street: 'Main', housenumber: '1', city: 'Aarhus' }, geometry: { coordinates: [10, 56] } }] };
+  // Copied from a real answer on 26 December 2026
+  const nominatim = [{ lat: '55.6876210', lon: '12.5618700', name: '', address: { house_number: '12', road: 'Nørrebrogade', suburb: 'Nørrebro', city: 'Copenhagen', country: 'Denmark' } }];
+  let down = false;
+  vi.stubGlobal('fetch', async (address: string) =>
+    address.includes('photon')
+      ? { ok: !down, status: down ? 503 : 200, json: async () => (down ? null : photon) }
+      : { ok: true, status: 200, json: async () => nominatim },
+  );
+  expect(await settle(searchPlaces('main 1', HOME))).toEqual([{ name: 'Main 1', about: 'Aarhus', place: { lat: 56, lon: 10 } }]);
+  down = true;
+  expect(await settle(searchPlaces('nørrebrogade 12', HOME))).toEqual([
+    { name: 'Nørrebrogade 12', about: 'Nørrebro, Copenhagen, Denmark', place: { lat: 55.687621, lon: 12.56187 } },
+  ]);
 });

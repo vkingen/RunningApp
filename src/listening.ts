@@ -3,6 +3,7 @@ import { useSyncExternalStore } from 'react';
 import { obey } from './commands';
 import { hints, understandAny, type Command } from './lib/commands';
 import { duck } from './music';
+import { phone } from './platform/phone';
 import { speak } from './voice';
 
 /**
@@ -32,7 +33,10 @@ export const useListening = () =>
     listeners.add(l);
     return () => listeners.delete(l);
   }, getListening, getListening);
-const getListening = () => state;
+export const getListening = () => state;
+
+/** Asks for the microphone if needed. */
+export const allowListening = async () => (await Ears.requestPermissionsAsync()).granted;
 
 const PROBLEMS: Record<string, string> = {
   'not-allowed': 'The app isn’t allowed to use the microphone. Turn it on in the app’s settings.',
@@ -60,7 +64,7 @@ function connect() {
   });
   Ears.addListener('nomatch', () => finish(null, 'I didn’t catch that.'));
   Ears.addListener('end', () => {
-    duck(false);
+    duck(false, 'ears');
     if (!answered) finish(null, 'I didn’t catch that.');
     set({ status: 'idle' });
   });
@@ -76,7 +80,7 @@ function finish(command: Command | null, reply: string | null) {
 async function answer(guesses: string[]) {
   if (answered) return;
   answered = true;
-  duck(false);
+  duck(false, 'ears');
   const understood = understandAny(guesses);
   if (!understood) {
     answered = false;
@@ -92,7 +96,7 @@ export async function listen() {
     answered = true;
     Ears.abort();
     set({ status: 'idle' });
-    duck(false);
+    duck(false, 'ears');
     return;
   }
   connect();
@@ -100,11 +104,13 @@ export async function listen() {
   set({ status: 'listening', heard: '', command: null, reply: null });
   try {
     if (!Ears.isRecognitionAvailable()) return finish(null, PROBLEMS['service-not-allowed']);
-    if (!(await Ears.requestPermissionsAsync()).granted) return finish(null, PROBLEMS['not-allowed']);
-    duck(true);
+    if (!(await allowListening())) return finish(null, PROBLEMS['not-allowed']);
+    // Otherwise it hears the app's own voice.
+    phone.stopSpeaking();
+    duck(true, 'ears');
     Ears.start({ lang: 'en-US', interimResults: true, maxAlternatives: 5, contextualStrings: hints });
   } catch (e) {
-    duck(false);
+    duck(false, 'ears');
     finish(null, e instanceof Error ? e.message : String(e));
   }
 }

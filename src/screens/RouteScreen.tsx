@@ -58,6 +58,14 @@ export function RouteScreen({ onBack }: { onBack: () => void }) {
     };
   }, []);
 
+  // The first position moves the map to you, unless you're already looking at a route.
+  const wasHere = useRef(here !== null);
+  useEffect(() => {
+    if (!here || wasHere.current) return;
+    wasHere.current = true;
+    if (!plan) setFit([here]);
+  }, [here === null]);
+
   const outline =
     tab !== 'draw'
       ? []
@@ -176,6 +184,7 @@ export function RouteScreen({ onBack }: { onBack: () => void }) {
         line={plan?.line ?? []}
         outline={outline}
         pins={pins}
+        here={here}
         fit={fit}
         drawing={drawing}
         onTap={(place) => tab === 'to' && !busy && go({ place, name: 'Spot on the map' })}
@@ -185,6 +194,10 @@ export function RouteScreen({ onBack }: { onBack: () => void }) {
           if (done) setDrawing(false);
         }}
       />
+      <View style={styles.where}>
+        <Text style={[styles.soft, { flex: 1 }]}>{here ? 'The dot with a ring is you' : 'Looking for your position…'}</Text>
+        {here && !drawing && <Button kind="text" label="Show me" onPress={() => setFit([here])} />}
+      </View>
       <ScrollView style={{ flexGrow: 0, maxHeight: 380 }} contentContainerStyle={styles.panel} keyboardShouldPersistTaps="handled">
         {!drawing && (
           <Choices
@@ -397,7 +410,8 @@ export function RouteScreen({ onBack }: { onBack: () => void }) {
 }
 
 const useStyles = themed(({ colors, fonts, radius }) => ({
-  panel: { padding: 20, paddingBottom: 8, gap: 14 },
+  where: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, minHeight: 48 },
+  panel: { padding: 20, paddingTop: 4, paddingBottom: 8, gap: 14 },
   actions: { paddingHorizontal: 20, paddingTop: 4, gap: 8 },
   pair: { flexDirection: 'row', gap: 10 },
   input: {

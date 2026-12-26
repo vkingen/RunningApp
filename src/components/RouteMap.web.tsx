@@ -39,7 +39,7 @@ export function RouteMap({ path, follow, plan, interactive = false, onPress }: R
         : { bounds: boundsOf(p), fitBoundsOptions: { padding: 32 } }),
     });
     map.current = m;
-    m.on('load', () => {
+    m.on('style.load', () => {
       const empty = { type: 'FeatureCollection', features: [] };
       for (const id of ['plan', 'route', 'start', 'end']) m.addSource(id, { type: 'geojson', data: empty });
       const layout = { 'line-join': 'round', 'line-cap': 'round' };

@@ -1,11 +1,11 @@
 import { averageSpeed, formatPace, spokenDuration } from './lib/format';
 import type { Command } from './lib/commands';
 import { kilometres, metres } from './lib/navigator';
-import { onlySongs, shuffled } from './lib/songs';
+import { shuffled } from './lib/songs';
 import { dayOf } from './lib/steps';
+import { loadLibrary } from './library';
 import { getMusic, nextSong, playSongs, previousSong, setTalking, stopMusic, togglePlay } from './music';
 import { getNavigation, goBackTo } from './navigation';
-import { loadSongs } from './platform/songs';
 import { getRecorder, pauseRun, resumeRun, startRun } from './recorder';
 import { getSteps, refreshSteps } from './steps';
 import { speak } from './voice';
@@ -41,7 +41,7 @@ async function answer(command: Command): Promise<string> {
         if (!music.playing) togglePlay();
         return 'Playing.';
       }
-      const songs = onlySongs((await loadSongs(false)) ?? []);
+      const songs = (await loadLibrary(false)) ?? [];
       if (!songs.length) return 'No music found. Open Music once to allow it.';
       await playSongs(shuffled(songs));
       return 'Playing all your music.';

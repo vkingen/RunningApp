@@ -25,7 +25,7 @@ const MAX_QUEUE = 500;
 
 const silent = { queue: [] as Song[], index: 0, playing: false, position: 0, duration: 0, error: null as string | null };
 let state: MusicState = { ...silent, talking: false, ear: 'both' };
-let ducked = false;
+const quietFor = new Set<'voice' | 'ears'>();
 let playlist: AudioPlaylist | null = null;
 let failures = 0;
 const listeners = new Set<() => void>();
@@ -42,6 +42,10 @@ export function useMusic() {
     listeners.add(l);
     return () => listeners.delete(l);
   }, getMusic, getMusic);
+}
+
+export function onMusicChange(listener: () => void) {
+  listeners.add(listener);
 }
 
 const label = (song: Song) => ({ title: song.title, artist: song.artist ?? undefined });
@@ -120,8 +124,9 @@ export function stopMusic() {
 }
 
 /** Turns the music down while the voice speaks or the phone listens, and up again after. */
-export function duck(on: boolean) {
-  ducked = on;
+export function duck(on: boolean, reason: 'voice' | 'ears' = 'voice') {
+  if (on) quietFor.add(reason);
+  else quietFor.delete(reason);
   applySound();
 }
 
@@ -142,6 +147,6 @@ export function setEar(ear: Ear) {
 /** `setEar` on the player is our own addition, see patches/. The PC version doesn't have it. */
 function applySound() {
   if (!playlist) return;
-  playlist.volume = state.talking ? config.musicWhileTalking : ducked ? config.musicUnderVoice : 1;
+  playlist.volume = state.talking ? config.musicWhileTalking : quietFor.size ? config.musicUnderVoice : 1;
   (playlist as { setEar?: (ear: Ear) => void }).setEar?.(savedEar());
 }

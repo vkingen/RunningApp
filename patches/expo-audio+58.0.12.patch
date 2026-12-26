@@ -1,8 +1,22 @@
 diff --git a/node_modules/expo-audio/android/src/main/java/expo/modules/audio/AudioModule.kt b/node_modules/expo-audio/android/src/main/java/expo/modules/audio/AudioModule.kt
-index 6c81fce..6a203c2 100644
+index 6c81fce..1a1c12b 100644
 --- a/node_modules/expo-audio/android/src/main/java/expo/modules/audio/AudioModule.kt
 +++ b/node_modules/expo-audio/android/src/main/java/expo/modules/audio/AudioModule.kt
-@@ -1041,6 +1041,10 @@ class AudioModule : Module() {
+@@ -390,6 +390,13 @@ class AudioModule : Module() {
+   override fun definition() = ModuleDefinition {
+     Name("ExpoAudio")
+ 
++    Events("headsetPress")
++
++    Function("setHeadset") { mode: String ->
++      HeadsetButtons.onPress = { button -> sendEvent("headsetPress", mapOf("button" to button)) }
++      HeadsetButtons.mode = mode
++    }
++
+     OnCreate {
+       audioManager = appContext.reactContext?.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+       context.registerReceiver(ringerModeReceiver, IntentFilter(AudioManager.RINGER_MODE_CHANGED_ACTION))
+@@ -1041,6 +1048,10 @@ class AudioModule : Module() {
          }
        }
  
@@ -108,3 +122,80 @@ index 0000000..7784304
 +      .build()
 +  }
 +}
+diff --git a/node_modules/expo-audio/android/src/main/java/expo/modules/audio/HeadsetButtons.kt b/node_modules/expo-audio/android/src/main/java/expo/modules/audio/HeadsetButtons.kt
+new file mode 100644
+index 0000000..ec972c2
+--- /dev/null
++++ b/node_modules/expo-audio/android/src/main/java/expo/modules/audio/HeadsetButtons.kt
+@@ -0,0 +1,39 @@
++package expo.modules.audio
++
++import android.content.Intent
++import android.os.Build
++import android.view.KeyEvent
++
++/**
++ * Added for RunningApp: lets one headphone button do something else than control the music.
++ * `mode` is "off", "any", "playPause", "next" or "previous". Other buttons keep working as usual.
++ */
++object HeadsetButtons {
++  @Volatile
++  var mode: String = "off"
++
++  @Volatile
++  var onPress: ((String) -> Unit)? = null
++
++  /** True when the press was ours, so the player should ignore it. */
++  fun handle(intent: Intent?): Boolean {
++    @Suppress("DEPRECATION")
++    val key = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
++      intent?.getParcelableExtra(Intent.EXTRA_KEY_EVENT, KeyEvent::class.java)
++    } else {
++      intent?.getParcelableExtra(Intent.EXTRA_KEY_EVENT)
++    } ?: return false
++    val button = when (key.keyCode) {
++      KeyEvent.KEYCODE_HEADSETHOOK,
++      KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
++      KeyEvent.KEYCODE_MEDIA_PLAY,
++      KeyEvent.KEYCODE_MEDIA_PAUSE -> "playPause"
++      KeyEvent.KEYCODE_MEDIA_NEXT -> "next"
++      KeyEvent.KEYCODE_MEDIA_PREVIOUS -> "previous"
++      else -> return false
++    }
++    if (mode != "any" && mode != button) return false
++    if (key.action == KeyEvent.ACTION_DOWN && key.repeatCount == 0) onPress?.invoke(button)
++    return true
++  }
++}
+diff --git a/node_modules/expo-audio/android/src/main/java/expo/modules/audio/service/AudioMediaSessionCallback.kt b/node_modules/expo-audio/android/src/main/java/expo/modules/audio/service/AudioMediaSessionCallback.kt
+index ee83be1..c695a6c 100644
+--- a/node_modules/expo-audio/android/src/main/java/expo/modules/audio/service/AudioMediaSessionCallback.kt
++++ b/node_modules/expo-audio/android/src/main/java/expo/modules/audio/service/AudioMediaSessionCallback.kt
+@@ -1,5 +1,6 @@
+ package expo.modules.audio.service
+ 
++import android.content.Intent
+ import android.os.Bundle
+ import androidx.annotation.OptIn
+ import androidx.media3.common.Player
+@@ -9,6 +10,7 @@ import androidx.media3.session.SessionCommand
+ import androidx.media3.session.SessionResult
+ import com.google.common.util.concurrent.Futures
+ import com.google.common.util.concurrent.ListenableFuture
++import expo.modules.audio.HeadsetButtons
+ 
+ @OptIn(UnstableApi::class)
+ class AudioMediaSessionCallback(
+@@ -57,6 +59,12 @@ class AudioMediaSessionCallback(
+     }
+   }
+ 
++  override fun onMediaButtonEvent(
++    session: MediaSession,
++    controllerInfo: MediaSession.ControllerInfo,
++    intent: Intent
++  ): Boolean = HeadsetButtons.handle(intent) || super.onMediaButtonEvent(session, controllerInfo, intent)
++
+   override fun onCustomCommand(
+     session: MediaSession,
+     controller: MediaSession.ControllerInfo,

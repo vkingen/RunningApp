@@ -29,6 +29,8 @@ type ButtonProps = {
   color?: string;
   textColor?: string;
   big?: boolean;
+  /** For screen readers, when the label is only a symbol */
+  accessibilityLabel?: string;
 };
 
 export function Button({
@@ -38,6 +40,7 @@ export function Button({
   color: chosen,
   textColor: chosenText,
   big = false,
+  accessibilityLabel,
 }: ButtonProps) {
   const styles = useStyles();
   const { colors } = useLook();
@@ -46,6 +49,7 @@ export function Button({
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
       onPress={onPress}
       hitSlop={kind === 'text' ? 8 : 0}
       style={({ pressed }) => [
@@ -103,7 +107,7 @@ export function Section({ title, children }: { title: string; children: ReactNod
 }
 
 /** An on/off choice that is remembered. */
-export function Toggle({ setting, label, about }: { setting: Setting; label: string; about?: string }) {
+export function Toggle({ setting, label, about, onChange }: { setting: Setting; label: string; about?: string; onChange?: () => void }) {
   const styles = useStyles();
   const { colors } = useLook();
   const [on, setOn] = useState(() => isOn(setting));
@@ -119,6 +123,7 @@ export function Toggle({ setting, label, about }: { setting: Setting; label: str
         onValueChange={(v) => {
           setOn(v);
           setSetting(setting, v ? '1' : '0');
+          onChange?.();
         }}
         trackColor={{ true: colors.accent, false: colors.line }}
         thumbColor={colors.field}

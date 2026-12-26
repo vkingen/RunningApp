@@ -1,14 +1,26 @@
 package com.vkingen.runningphone
 
 import android.Manifest
+import android.app.KeyguardManager
+import android.content.BroadcastReceiver
+import android.content.ContentUris
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.media.AudioManager
+import android.media.ToneGenerator
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.provider.MediaStore
+import android.provider.Settings
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import com.google.android.gms.common.ConnectionResult
@@ -22,11 +34,12 @@ import expo.modules.kotlin.Promise
 import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import java.io.File
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
-/** The parts of the phone that no ready-made package covers: steps, and a voice that can speak in one ear. */
+/** The parts of the phone that no ready-made package covers: steps, songs with their folder, and a voice for one ear. */
 class RunningPhoneModule : Module() {
   private val context: Context
     get() = appContext.reactContext ?: throw Exceptions.ReactContextLost()
@@ -37,11 +50,14 @@ class RunningPhoneModule : Module() {
   private val speaking = ConcurrentHashMap<String, Promise>()
   private var spoken = 0
   private var stepListener: SensorEventListener? = null
+  private var headset: HeadsetSession? = null
+  private var screenWatch: BroadcastReceiver? = null
+  private val main = Handler(Looper.getMainLooper())
 
   override fun definition() = ModuleDefinition {
     Name("RunningPhone")
 
-    Events("onSteps")
+    Events("onSteps", "onHeadset", "onScreenOff")
 
     // Steps
 
@@ -114,6 +130,51 @@ class RunningPhoneModule : Module() {
       stopLiveSteps()
     }
 
+    // Music
+
+    /** Every sound file Android knows about, with its folder. The app must already be allowed to see music. */
+    AsyncFunction("listSongs") { promise: Promise ->
+      promise.resolve(listSongs())
+    }
+
+    // Locked screen
+
+    /** Keeps the app visible on top of the lock screen, and reports when the screen turns off. */
+    Function("setOverLockScreen") { on: Boolean ->
+      setOverLockScreen(on)
+    }
+
+    /** Asks for the fingerprint or code when the phone is locked. False when that was cancelled. */
+    AsyncFunction("unlock") { promise: Promise ->
+      main.post { unlock(promise) }
+    }
+
+    /** Xiaomi hides "Show on Lock screen" in its own settings page; other phones show the normal one. */
+    Function("openLockScreenPermission") {
+      openLockScreenPermission()
+    }
+
+    // Headphones
+
+    /**
+     * `mode` is the button that starts a voice command: "off", "any", "playPause", "next" or "previous".
+     * `alone` means no music is loaded, so this module has to catch the buttons itself.
+     */
+    Function("setHeadset") { mode: String, alone: Boolean ->
+      main.post { setHeadset(mode, alone) }
+      Unit
+    }
+
+    /** Keeps the microphone available with the screen off. Only works when called while the app is open. */
+    Function("setMicrophoneReady") { on: Boolean ->
+      setMicrophoneReady(on)
+    }
+
+    /** A short tone, so you know a press was noticed without looking. */
+    Function("beep") {
+      beep()
+    }
+
     // Voice
 
     /** Speaks after anything already being said. `pan` is -1 for the left ear, 0 for both, 1 for the right. */
@@ -127,10 +188,131 @@ class RunningPhoneModule : Module() {
     }
 
     OnDestroy {
+      setMicrophoneReady(false)
+      stopScreenWatch()
+      main.post {
+        headset?.release()
+        headset = null
+      }
       stopLiveSteps()
       tts?.shutdown()
       tts = null
     }
+  }
+
+  private fun setOverLockScreen(on: Boolean) {
+    appContext.currentActivity?.let { activity ->
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+        activity.runOnUiThread { activity.setShowWhenLocked(on) }
+      }
+    }
+    if (!on) {
+      stopScreenWatch()
+    } else if (screenWatch == null) {
+      val watch = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+          sendEvent("onScreenOff", Bundle())
+        }
+      }
+      context.registerReceiver(watch, IntentFilter(Intent.ACTION_SCREEN_OFF))
+      screenWatch = watch
+    }
+  }
+
+  private fun stopScreenWatch() {
+    screenWatch?.let { watch -> appContext.reactContext?.unregisterReceiver(watch) }
+    screenWatch = null
+  }
+
+  private fun unlock(promise: Promise) {
+    val keyguard = context.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
+    val activity = appContext.currentActivity
+    if (!keyguard.isKeyguardLocked || activity == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+      promise.resolve(true)
+      return
+    }
+    keyguard.requestDismissKeyguard(
+      activity,
+      object : KeyguardManager.KeyguardDismissCallback() {
+        override fun onDismissSucceeded() = promise.resolve(true)
+        override fun onDismissCancelled() = promise.resolve(false)
+        override fun onDismissError() = promise.resolve(false)
+      }
+    )
+  }
+
+  private fun openLockScreenPermission() {
+    val xiaomi = Intent("miui.intent.action.APP_PERM_EDITOR")
+      .setClassName("com.miui.securitycenter", "com.miui.permcenter.permissions.PermissionsEditorActivity")
+      .putExtra("extra_pkgname", context.packageName)
+      .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    try {
+      context.startActivity(xiaomi)
+    } catch (e: Exception) {
+      context.startActivity(
+        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
+          .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      )
+    }
+  }
+
+  private fun setHeadset(mode: String, alone: Boolean) {
+    if (mode == "off" || !alone) {
+      headset?.release()
+      headset = null
+      return
+    }
+    val session = headset ?: HeadsetSession(context) { button ->
+      sendEvent("onHeadset", Bundle().apply { putString("button", button) })
+    }.also { headset = it }
+    session.mode = mode
+    session.start()
+  }
+
+  private fun setMicrophoneReady(on: Boolean) {
+    val service = Intent(context, ListenService::class.java)
+    val allowed =
+      context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+    try {
+      if (on && allowed) context.startService(service) else context.stopService(service)
+    } catch (e: Exception) {
+      // Not possible from the background. It is tried again when the app opens.
+    }
+  }
+
+  private fun beep() {
+    try {
+      val tone = ToneGenerator(AudioManager.STREAM_MUSIC, 60)
+      tone.startTone(ToneGenerator.TONE_PROP_BEEP, 120)
+      main.postDelayed({ tone.release() }, 400)
+    } catch (e: RuntimeException) {
+      // The phone is out of sound channels. A missing beep is no problem.
+    }
+  }
+
+  private fun listSongs(): List<Map<String, Any?>> {
+    val table = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+    // Android 10 replaced the full path by one that starts at the phone's own storage, such as "Music/Running/".
+    val byFolder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+    val pathColumn = if (byFolder) "relative_path" else "_data"
+    val columns = arrayOf("_id", "_display_name", "title", "artist", "duration", pathColumn)
+    val songs = mutableListOf<Map<String, Any?>>()
+    context.contentResolver.query(table, columns, null, null, null)?.use { row ->
+      while (row.moveToNext()) {
+        val path = row.getString(5) ?: ""
+        songs.add(
+          mapOf(
+            "uri" to ContentUris.withAppendedId(table, row.getLong(0)).toString(),
+            "file" to row.getString(1),
+            "title" to row.getString(2),
+            "artist" to row.getString(3),
+            "duration" to row.getLong(4).toDouble(),
+            "folder" to if (byFolder) path else (File(path).parent ?: "")
+          )
+        )
+      }
+    }
+    return songs
   }
 
   private fun sensorManager() = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager

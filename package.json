@@ -1,6 +1,6 @@
 {
   "name": "running-app",
-  "version": "0.5.0",
+  "version": "0.7.0",
   "main": "index.ts",
   "dependencies": {
     "@expo-google-fonts/barlow": "^0.4.1",

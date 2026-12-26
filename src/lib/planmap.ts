@@ -8,6 +8,8 @@ export type PlanMapProps = {
   /** The drawing it should follow */
   outline: Place[];
   pins: Place[];
+  /** Where you are */
+  here: Place | null;
   /** Zoom to these whenever they change */
   fit: Place[] | null;
   /** Fingers draw instead of moving the map */

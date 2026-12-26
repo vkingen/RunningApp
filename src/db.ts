@@ -4,6 +4,7 @@ import { fastest } from './lib/analysis';
 import { RunTracker } from './lib/tracker';
 import type { Plan } from './lib/plan';
 import { countSteps, wasRecording, type StepSample } from './lib/steps';
+import type { Song } from './lib/songs';
 import type { GpsPoint, RunEvent } from './lib/types';
 
 export type SavedRun = {
@@ -92,6 +93,14 @@ function db() {
         CREATE TABLE days (day TEXT PRIMARY KEY, steps INTEGER NOT NULL);
         CREATE TABLE plans (id INTEGER PRIMARY KEY AUTOINCREMENT, saved_at INTEGER NOT NULL, plan TEXT NOT NULL);
         PRAGMA user_version = 3;
+      `);
+    });
+  }
+  if (version < 4) {
+    d.withTransactionSync(() => {
+      d.execSync(`
+        CREATE TABLE playlists (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, songs TEXT NOT NULL);
+        PRAGMA user_version = 4;
       `);
     });
   }
@@ -229,7 +238,7 @@ export function setSetting(key: string, value: string) {
   db().runSync('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)', key, value);
 }
 
-export type Switch = 'autoPause' | 'voice' | 'directions' | 'lit';
+export type Switch = 'autoPause' | 'voice' | 'directions' | 'lit' | 'lockButton';
 
 /** On unless you turned it off, except the ones that start off. */
 export function isOn(key: Switch) {
@@ -281,6 +290,30 @@ export function deletePlan(id: number) {
   db().runSync('DELETE FROM plans WHERE id = ?', id);
 }
 
+// Playlists
+
+export type Playlist = { id: number; name: string; songs: Song[] };
+
+export function createPlaylist(name: string, songs: Song[] = []) {
+  return db().runSync('INSERT INTO playlists (name, songs) VALUES (?, ?)', name, JSON.stringify(songs)).lastInsertRowId;
+}
+
+export function listPlaylists(): Playlist[] {
+  return db()
+    .getAllSync<{ id: number; name: string; songs: string }>('SELECT id, name, songs FROM playlists ORDER BY name COLLATE NOCASE')
+    .map((p) => ({ ...p, songs: JSON.parse(p.songs) }));
+}
+
+export const getPlaylist = (id: number) => listPlaylists().find((p) => p.id === id) ?? null;
+
+export function updatePlaylist({ id, name, songs }: Playlist) {
+  db().runSync('UPDATE playlists SET name = ?, songs = ? WHERE id = ?', name, JSON.stringify(songs), id);
+}
+
+export function deletePlaylist(id: number) {
+  db().runSync('DELETE FROM playlists WHERE id = ?', id);
+}
+
 // Backup
 
 type RunBackup = {
@@ -310,7 +343,7 @@ export function createBackup() {
     };
     return JSON.stringify(run);
   });
-  const extra = `"days":${JSON.stringify([...loadDays()])},"plans":${JSON.stringify(listPlans().map((p) => p.plan))}`;
+  const extra = `"days":${JSON.stringify([...loadDays()])},"plans":${JSON.stringify(listPlans().map((p) => p.plan))},"playlists":${JSON.stringify(listPlaylists())}`;
   return `{"app":"RunningApp","version":1,"weeklyGoalKm":${weeklyGoalKm()},${extra},"runs":[\n${runs.join(',\n')}\n]}`;
 }
 
@@ -320,7 +353,7 @@ function round(n: number | null, digits: number) {
 
 /** Adds the runs from a backup. Runs you already have are left alone. */
 export function restoreBackup(text: string) {
-  let backup: { app?: string; version?: number; weeklyGoalKm?: number; runs?: RunBackup[]; days?: [string, number][]; plans?: Plan[] };
+  let backup: { app?: string; version?: number; weeklyGoalKm?: number; runs?: RunBackup[]; days?: [string, number][]; plans?: Plan[]; playlists?: Playlist[] };
   try {
     backup = JSON.parse(text);
   } catch {
@@ -362,6 +395,10 @@ export function restoreBackup(text: string) {
   });
   added.forEach(calculateRun);
   if (backup.days) saveDays(new Map(backup.days));
+  if (backup.playlists) {
+    const names = new Set(listPlaylists().map((p) => p.name));
+    backup.playlists.filter((p) => !names.has(p.name)).forEach((p) => createPlaylist(p.name, p.songs));
+  }
   if (backup.plans) {
     const known = new Set(listPlans().map((p) => JSON.stringify(p.plan)));
     // The newest is first in the backup, and should be saved last.

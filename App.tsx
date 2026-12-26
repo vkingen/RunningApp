@@ -9,13 +9,16 @@ import { Manrope_700Bold } from '@expo-google-fonts/manrope/700Bold';
 import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
-import { BackHandler } from 'react-native';
+import { BackHandler, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { getSetting, recalculateOldRuns } from './src/db';
 import { Frame } from './src/platform/Frame';
 import { prepareStorage, storageReady } from './src/platform/sqlite';
+import { startHandsFree, useHandsFree } from './src/handsFree';
 import { initRecorder, useRecorder } from './src/recorder';
 import { MusicScreen } from './src/screens/MusicScreen';
+import { AddMusicScreen, PlaylistScreen } from './src/screens/PlaylistScreen';
+import { ArmScreen } from './src/screens/ArmScreen';
 import { ProgressScreen } from './src/screens/ProgressScreen';
 import { RecordScreen } from './src/screens/RecordScreen';
 import { RouteScreen } from './src/screens/RouteScreen';
@@ -29,7 +32,8 @@ import { LookProvider, useLook } from './src/theme';
 
 type Screen =
   | { name: 'record' | 'setup' | 'settings' | 'progress' | 'runs' | 'music' | 'route' | 'steps' | 'voice' }
-  | { name: 'summary' | 'map'; runId: number };
+  | { name: 'summary' | 'map'; runId: number }
+  | { name: 'playlist' | 'addMusic'; id: number };
 
 export default function App() {
   const [ready, setReady] = useState(storageReady);
@@ -67,59 +71,74 @@ function Screens() {
   const open = (next: Screen) => setStack((s) => [...s, next]);
   const back = () => setStack((s) => (s.length > 1 ? s.slice(0, -1) : s));
   const { status } = useRecorder();
+  const { armed } = useHandsFree();
 
   useEffect(() => {
     initRecorder();
+    startHandsFree();
     // Runs from version 0.1 get their records here.
     recalculateOldRuns();
   }, []);
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (armed) return true;
       if (stack.length === 1 || (screen.name === 'setup' && !getSetting('setupDone'))) return false;
       back();
       return true;
     });
     return () => sub.remove();
-  }, [stack]);
+  }, [stack, armed]);
 
   // While paused, the record screen swaps light and dark.
-  const lightText = dark !== (screen.name === 'record' && status === 'paused');
+  const lightText = dark !== (!armed && screen.name === 'record' && status === 'paused');
   return (
     <SafeAreaProvider>
       <StatusBar style={lightText ? 'light' : 'dark'} />
-      {screen.name === 'record' && (
-        <RecordScreen
-          onRuns={() => open({ name: 'runs' })}
-          onProgress={() => open({ name: 'progress' })}
-          onMusic={() => open({ name: 'music' })}
-          onRoute={() => open({ name: 'route' })}
-          onSteps={() => open({ name: 'steps' })}
-          onSettings={() => open({ name: 'settings' })}
-          onSetup={() => open({ name: 'setup' })}
-          onFinished={(runId) => open({ name: 'summary', runId })}
-        />
+      {/* The page stays open under the big button, so you return to where you were. */}
+      <View style={{ flex: 1 }} importantForAccessibility={armed ? 'no-hide-descendants' : 'auto'}>
+        {screen.name === 'record' && (
+          <RecordScreen
+            onRuns={() => open({ name: 'runs' })}
+            onProgress={() => open({ name: 'progress' })}
+            onMusic={() => open({ name: 'music' })}
+            onRoute={() => open({ name: 'route' })}
+            onSteps={() => open({ name: 'steps' })}
+            onSettings={() => open({ name: 'settings' })}
+            onSetup={() => open({ name: 'setup' })}
+            onFinished={(runId) => open({ name: 'summary', runId })}
+          />
+        )}
+        {screen.name === 'setup' && <SetupScreen onDone={back} />}
+        {screen.name === 'settings' && (
+          <SettingsScreen onBack={back} onSetup={() => open({ name: 'setup' })} onVoice={() => open({ name: 'voice' })} />
+        )}
+        {screen.name === 'route' && <RouteScreen onBack={back} />}
+        {screen.name === 'steps' && <StepsScreen onBack={back} />}
+        {screen.name === 'voice' && <VoiceScreen onBack={back} />}
+        {screen.name === 'music' && <MusicScreen onBack={back} onPlaylist={(id) => open({ name: 'playlist', id })} />}
+        {screen.name === 'playlist' && (
+          <PlaylistScreen id={screen.id} onBack={back} onAdd={() => open({ name: 'addMusic', id: screen.id })} />
+        )}
+        {screen.name === 'addMusic' && <AddMusicScreen id={screen.id} onBack={back} />}
+        {screen.name === 'progress' && <ProgressScreen onBack={back} onOpen={(runId) => open({ name: 'summary', runId })} />}
+        {screen.name === 'runs' && <RunsScreen onBack={back} onOpen={(runId) => open({ name: 'summary', runId })} />}
+        {screen.name === 'summary' && (
+          <SummaryScreen
+            runId={screen.runId}
+            onClose={back}
+            onSetup={() => open({ name: 'setup' })}
+            onRunAgain={() => setStack([{ name: 'record' }])}
+            onMap={() => open({ name: 'map', runId: screen.runId })}
+          />
+        )}
+        {screen.name === 'map' && <MapScreen runId={screen.runId} onBack={back} />}
+      </View>
+      {armed && (
+        <View style={StyleSheet.absoluteFill}>
+          <ArmScreen />
+        </View>
       )}
-      {screen.name === 'setup' && <SetupScreen onDone={back} />}
-      {screen.name === 'settings' && (
-        <SettingsScreen onBack={back} onSetup={() => open({ name: 'setup' })} onVoice={() => open({ name: 'voice' })} />
-      )}
-      {screen.name === 'route' && <RouteScreen onBack={back} />}
-      {screen.name === 'steps' && <StepsScreen onBack={back} />}
-      {screen.name === 'voice' && <VoiceScreen onBack={back} />}
-      {screen.name === 'music' && <MusicScreen onBack={back} />}
-      {screen.name === 'progress' && <ProgressScreen onBack={back} onOpen={(runId) => open({ name: 'summary', runId })} />}
-      {screen.name === 'runs' && <RunsScreen onBack={back} onOpen={(runId) => open({ name: 'summary', runId })} />}
-      {screen.name === 'summary' && (
-        <SummaryScreen
-          runId={screen.runId}
-          onClose={back}
-          onSetup={() => open({ name: 'setup' })}
-          onRunAgain={() => setStack([{ name: 'record' }])}
-          onMap={() => open({ name: 'map', runId: screen.runId })}
-        />
-      )}
-      {screen.name === 'map' && <MapScreen runId={screen.runId} onBack={back} />}
     </SafeAreaProvider>
   );
 }
