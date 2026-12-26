@@ -6,10 +6,10 @@ import { dropSong } from './music';
 import { phone } from './platform/phone';
 
 /**
- * Songs you took out of a playlist. The app remembers them, so you can delete the files later, when you're
+ * Songs you don't want to hear any more. The app remembers them, so you can delete the files later, when you're
  * not running. Nothing is deleted without you choosing it here and saying yes to Android's own question.
  */
-export type Removed = { song: Song; playlistId: number; playlist: string; at: number };
+export type Removed = { song: Song; playlistId: number | null; playlist: string; at: number };
 
 const listeners = new Set<() => void>();
 let list: Removed[] | null = null;
@@ -27,12 +27,12 @@ function save(next: Removed[]) {
   listeners.forEach((l) => l());
 }
 
-export function removeFromPlaylist(playlistId: number, song: Song) {
-  const playlist = getPlaylist(playlistId);
-  if (!playlist) return;
-  updatePlaylist({ ...playlist, songs: playlist.songs.filter((s) => !samePlace(s, song)) });
-  save([{ song, playlistId, playlist: playlist.name, at: Date.now() }, ...forgetting([song])]);
-  dropSong(song, playlistId);
+/** Out of the playlist and out of what is playing, and onto the list. Without a playlist it only does the last two. */
+export function setAside(song: Song, playlistId: number | null) {
+  const playlist = playlistId === null ? null : getPlaylist(playlistId);
+  if (playlist) updatePlaylist({ ...playlist, songs: playlist.songs.filter((s) => !samePlace(s, song)) });
+  save([{ song, playlistId: playlist?.id ?? null, playlist: playlist?.name ?? '', at: Date.now() }, ...forgetting([song])]);
+  dropSong(song, playlist?.id);
 }
 
 const forgetting = (songs: Song[]) => getRemoved().filter((r) => !songs.some((s) => samePlace(s, r.song)));
@@ -45,7 +45,7 @@ export const forget = (songs: Song[]) => {
 /** Back into the playlist each one came from. */
 export function putBack(chosen: Removed[]) {
   for (const r of chosen) {
-    const playlist = getPlaylist(r.playlistId);
+    const playlist = r.playlistId === null ? null : getPlaylist(r.playlistId);
     if (playlist) updatePlaylist({ ...playlist, songs: addSongs(playlist.songs, [r.song]) });
   }
   forget(chosen.map((r) => r.song));

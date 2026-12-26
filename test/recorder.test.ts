@@ -128,8 +128,8 @@ it('backs up and restores runs without doubling them', async () => {
   expect(after.movingMs).toBe(before.movingMs);
   expect(fresh.db.listRecords()).toHaveLength(1);
   expect(fresh.db.weeklyGoalKm()).toBe(25);
-  expect(() => fresh.db.restoreBackup('hello')).toThrow('isn’t a RunningApp backup');
-  expect(() => fresh.db.restoreBackup('{"runs":[]}')).toThrow('isn’t a RunningApp backup');
+  expect(() => fresh.db.restoreBackup('hello')).toThrow('isn’t a Sanderling backup');
+  expect(() => fresh.db.restoreBackup('{"runs":[]}')).toThrow('isn’t a Sanderling backup');
   expect(fresh.db.listRuns()).toHaveLength(1);
 });
 

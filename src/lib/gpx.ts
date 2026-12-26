@@ -32,7 +32,7 @@ export function toGpx(name: string, events: RunEvent[], points: GpsPoint[]) {
     );
   return (
     '<?xml version="1.0" encoding="UTF-8"?>\n' +
-    '<gpx version="1.1" creator="RunningApp" xmlns="http://www.topografix.com/GPX/1/1">\n' +
+    '<gpx version="1.1" creator="Sanderling" xmlns="http://www.topografix.com/GPX/1/1">\n' +
     `  <trk>\n    <name>${escape(name)}</name>\n    <type>running</type>\n${segments.join('')}  </trk>\n</gpx>\n`
   );
 }

@@ -1,16 +1,17 @@
 import type { ExpoConfig } from 'expo/config';
 
 const config: ExpoConfig = {
-  name: 'RunningApp',
+  name: 'Sanderling',
   slug: 'running-app',
-  version: '0.9.0',
+  version: '0.9.1',
   orientation: 'portrait',
   icon: './assets/icon.png',
   userInterfaceStyle: 'light',
   backgroundColor: '#20232C',
   platforms: ['android', 'web'],
   android: {
-    // Permanent once the app is on Google Play, so change it before then if you want another name.
+    // Never shown. Changing it makes Android see another app, without your runs, so back up first.
+    // Permanent once the app is on Google Play.
     package: 'com.vkingen.runningapp',
     versionCode: Number(process.env.BUILD_NUMBER ?? 1),
     // Added by the template, not used here.
@@ -21,7 +22,7 @@ const config: ExpoConfig = {
       'android.permission.READ_MEDIA_VISUAL_USER_SELECTED',
     ],
     adaptiveIcon: {
-      backgroundColor: '#1F5C4A',
+      backgroundColor: '#20232C',
       foregroundImage: './assets/adaptive-foreground.png',
       monochromeImage: './assets/adaptive-monochrome.png',
     },

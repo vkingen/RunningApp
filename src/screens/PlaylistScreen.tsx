@@ -8,7 +8,7 @@ import { addSongs, findAgain, folders, search, shuffled, type Song } from '../li
 import { loadLibrary, useLibrary } from '../library';
 import { playSongs, useMusic } from '../music';
 import { confirmDelete } from '../platform/files';
-import { forget, removeFromPlaylist } from '../removed';
+import { forget, setAside } from '../removed';
 import { themed, useLook } from '../theme';
 
 type Props = { id: number; onBack: () => void; onAdd: () => void };
@@ -91,7 +91,7 @@ export function PlaylistScreen({ id, onBack, onAdd }: Props) {
                 label="✕"
                 accessibilityLabel={`Remove ${item.title}`}
                 onPress={() => {
-                  removeFromPlaylist(id, item);
+                  setAside(item, id);
                   setList(getPlaylist(id));
                   setMessage(`Removed ${item.title}. It’s kept under Music, Playlists, Removed songs.`);
                 }}

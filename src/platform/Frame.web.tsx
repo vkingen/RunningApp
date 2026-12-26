@@ -29,7 +29,7 @@ export function Frame({ children }: { children: ReactNode }) {
     <div style={page}>
       <div style={phone}>{children}</div>
       <aside style={panel}>
-        <h1 style={{ font: '600 20px system-ui', margin: '0 0 4px' }}>RunningApp on PC</h1>
+        <h1 style={{ font: '600 20px system-ui', margin: '0 0 4px' }}>Sanderling on PC</h1>
         <p style={small}>
           Everything here is the real app. Only the GPS and the steps are pretend: a runner on a loop around the Copenhagen lakes, or on the route you plan.
         </p>

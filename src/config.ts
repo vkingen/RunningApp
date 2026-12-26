@@ -51,7 +51,7 @@ export const config = {
   searchService: 'https://photon.komoot.io/api/',
   searchBackup: 'https://nominatim.openstreetmap.org/search',
   /** The free services want to know which app is asking. */
-  appName: 'RunningApp/0.9 (personal project; github.com/vkingen/RunningApp)',
+  appName: 'Sanderling/0.9 (personal project; github.com/vkingen/RunningApp)',
 
   /** Daily step goal until you choose your own. */
   defaultStepGoal: 8000,

@@ -8,7 +8,7 @@ it('understands every example it shows', () => {
 
 it('understands other ways of saying things', () => {
   const say = {
-    'stop the music': 'stopMusic', 'play some music please': 'playMusic', 'skip this song': 'nextSong', 'next': null,
+    'stop the music': 'stopMusic', 'play some music please': 'playMusic', 'skip this song': 'nextSong', 'delete this song': 'removeSong', 'Copper is on the list of removed songs': null, 'remove the track please': 'removeSong', 'take this song out': 'removeSong', 'next': null,
     'how far have I run': 'distance', 'how many kilometers': 'distance', 'how far is left': 'remaining',
     'what is my pace': 'pace', 'how fast am I going': 'pace', 'how long have I been running': 'time',
     'pause the run': 'pauseRun', 'pause': 'pauseRun', 'pause the song': 'pauseMusic', 'stop': null, 'stop talking': 'talkOff',

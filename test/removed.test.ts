@@ -25,7 +25,7 @@ const titles = (list: any[]) => list.map((s) => (s.song ?? s).title);
 it('remembers a removed song, and takes it out of what is playing', async () => {
   const { db, removed, music, players, id } = await open();
   await music.playSongs(db.getPlaylist(id)!.songs, 1, id);
-  removed.removeFromPlaylist(id, song('B'));
+  removed.setAside(song('B'), id);
   expect(titles(db.getPlaylist(id)!.songs)).toEqual(['A', 'C']);
   expect(titles(removed.getRemoved())).toEqual(['B']);
   expect(titles(music.getMusic().queue)).toEqual(['C', 'A']);
@@ -38,7 +38,7 @@ it('remembers a removed song, and takes it out of what is playing', async () => 
 it('deletes only after Android says yes, and only that exact file', async () => {
   const { db, removed, hands, id } = await open();
   const other = db.createPlaylist('Other', [song('B'), song('C')]);
-  removed.removeFromPlaylist(id, song('B'));
+  removed.setAside(song('B'), id);
   hands.deletable = false;
   expect(await removed.deleteFromPhone(removed.getRemoved())).toEqual({ deleted: 0, missing: 0 });
   expect(titles(removed.getRemoved())).toEqual(['B']);
@@ -48,18 +48,34 @@ it('deletes only after Android says yes, and only that exact file', async () => 
   expect(titles(db.getPlaylist(other)!.songs)).toEqual(['C']);
 
   // The same file name in another folder is another file.
-  removed.removeFromPlaylist(id, song('A'));
+  removed.setAside(song('A'), id);
   files.list = [song('A', 'Downloads')];
   expect(await removed.deleteFromPhone(removed.getRemoved())).toEqual({ deleted: 0, missing: 1 });
 });
 
 it('keeps the list in a backup', async () => {
   const { db, removed, id } = await open();
-  removed.removeFromPlaylist(id, song('C'));
+  removed.setAside(song('C'), id);
   const text = db.createBackup();
   delete (globalThis as any).disk;
   vi.resetModules();
   const fresh = await import('../src/db');
   fresh.restoreBackup(text);
   expect(titles((await import('../src/removed')).getRemoved())).toEqual(['C']);
+});
+
+it('removes the playing song by voice, with or without a playlist', async () => {
+  const { db, removed, music, id } = await open();
+  const { obey } = await import('../src/commands');
+  expect((await obey('removeSong')).reply).toBe('No music is playing.');
+  await music.playSongs(db.getPlaylist(id)!.songs, 0, id);
+  expect((await obey('removeSong')).reply).toBe('Removed A from Friday.');
+  expect(titles(db.getPlaylist(id)!.songs)).toEqual(['B', 'C']);
+  expect(music.getMusic().queue[music.getMusic().index].title).toBe('B');
+  await music.playSongs(files.list, 2);
+  expect((await obey('removeSong')).reply).toBe('C is on the list of removed songs.');
+  expect(titles(db.getPlaylist(id)!.songs)).toEqual(['B', 'C']);
+  expect(titles(removed.getRemoved())).toEqual(['C', 'A']);
+  removed.putBack(removed.getRemoved());
+  expect(titles(db.getPlaylist(id)!.songs)).toEqual(['B', 'C', 'A']);
 });

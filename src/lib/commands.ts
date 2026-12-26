@@ -1,6 +1,6 @@
 /** What you can say. Pure text in, command out, so it can be tested without a microphone. */
 export type Command =
-  | 'playMusic' | 'pauseMusic' | 'stopMusic' | 'nextSong' | 'previousSong' | 'whatSong'
+  | 'playMusic' | 'pauseMusic' | 'stopMusic' | 'nextSong' | 'previousSong' | 'whatSong' | 'removeSong'
   | 'talkOn' | 'talkOff'
   | 'distance' | 'pace' | 'time' | 'status' | 'steps'
   | 'startRun' | 'pauseRun' | 'resumeRun'
@@ -20,6 +20,7 @@ export const commands: Rule[] = [
   { id: 'earBoth', group: 'Music', say: 'Both ears', does: 'Plays in both ears again', words: ['both|two ears|ear|years|sides'] },
   { id: 'talkOff', group: 'Music', say: 'Stop talking', does: 'Brings the music back up', words: ['stop|end|finish|done talk|talking', 'talk off'] },
   { id: 'talkOn', group: 'Music', say: 'Talk', does: 'Turns the music almost off so you can talk', words: ['talk', 'quiet', 'talking'] },
+  { id: 'removeSong', group: 'Music', say: 'Remove this song', does: 'Takes it out of the playlist, keeps it under Removed songs and plays the next one. The file stays on your phone', words: ['remove|delete song|track|this', 'take song|track|this out|off'] },
   { id: 'nextSong', group: 'Music', say: 'Next song', does: 'Skips to the next song', words: ['next|skip song|track|music', 'skip'] },
   { id: 'previousSong', group: 'Music', say: 'Previous song', does: 'Goes back a song', words: ['previous|last|back song|track'] },
   { id: 'playlist', group: 'Music', say: 'Playlist “name”', does: 'Plays that playlist. Say only “playlist” to hear which ones you have', words: ['playlist|playlists'] },

@@ -10,7 +10,7 @@ export function shareGpx(run: SavedRun) {
 
 export async function shareBackup() {
   const now = Date.now();
-  await shareText(`RunningApp-backup-${fileStamp(now)}.json`, createBackup(), 'application/json', 'Save backup');
+  await shareText(`Sanderling-backup-${fileStamp(now)}.json`, createBackup(), 'application/json', 'Save backup');
   setSetting('lastBackup', String(now));
 }
 

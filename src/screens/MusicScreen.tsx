@@ -9,7 +9,7 @@ import { folders, search, shuffled } from '../lib/songs';
 import { loadLibrary, useLibrary } from '../library';
 import { playSongs, stopMusic, useMusic } from '../music';
 import { openAppSettings } from '../platform/settings';
-import { removeFromPlaylist, useRemoved } from '../removed';
+import { setAside, useRemoved } from '../removed';
 import { songSource } from '../platform/songs';
 import { themed, useLook } from '../theme';
 
@@ -67,7 +67,7 @@ export function MusicScreen({ onBack, onPlaylist, onRemoved }: Props) {
               <View style={[styles.played, { width: `${music.duration ? Math.min(100, (music.position / music.duration) * 100) : 0}%` }]} />
             </View>
             <Transport color={colors.accent} large />
-            {from && <Button kind="text" label={`Remove from ${from.name}`} onPress={() => removeFromPlaylist(from.id, current)} />}
+            {from && <Button kind="text" label={`Remove from ${from.name}`} onPress={() => setAside(current, from.id)} />}
           </View>
         )}
 
@@ -146,7 +146,7 @@ export function MusicScreen({ onBack, onPlaylist, onRemoved }: Props) {
                 style={{ marginTop: 8 }}
                 data={playlists}
                 keyExtractor={(p) => String(p.id)}
-                ListFooterComponent={removed.length ? <Row title="Removed songs" about="Taken out of a playlist, still on the phone" side={count(removed.length)} onPress={onRemoved} /> : undefined}
+                ListFooterComponent={removed.length ? <Row title="Removed songs" about="Still on the phone" side={count(removed.length)} onPress={onRemoved} /> : undefined}
                 ListEmptyComponent={<Text style={styles.body}>No playlists yet. Make one and fill it with songs or whole folders.</Text>}
                 renderItem={({ item }) => <Row title={item.name} side={count(getPlaylist(item.id)?.songs.length ?? 0)} onPress={() => onPlaylist(item.id)} />}
               />

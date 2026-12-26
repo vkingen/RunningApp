@@ -1,4 +1,4 @@
-# RunningApp
+# Sanderling
 
 A GPS running app for Android. Records runs with the screen locked, shows them on a map with splits and pace, and keeps track of totals, goals and records. It plays the music files on your phone, and turns them down when the voice speaks. It has goals and shows how your training goes. It plans loops, trips and drawings on the map, gives spoken directions, counts your steps and listens to voice commands, started from the screen, a big button over the lock screen or your headphones. Runs are stored only on the phone.
 
@@ -16,7 +16,7 @@ New builds install over the old one and keep your runs.
 
 ## Try it on your PC
 
-Double-click `pc/RunningApp-PC.html`. It is the same app in your browser, with a pretend GPS you control. After changing the code, make a new one (needs Node.js 22):
+Double-click `pc/Sanderling-PC.html`. It is the same app in your browser, with a pretend GPS you control. After changing the code, make a new one (needs Node.js 22):
 
 ```
 npm install

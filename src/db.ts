@@ -364,6 +364,7 @@ export function createBackup() {
     return JSON.stringify(run);
   });
   const extra = `"days":${JSON.stringify([...loadDays()])},"plans":${JSON.stringify(listPlans().map((p) => p.plan))},"playlists":${JSON.stringify(listPlaylists())},"removedSongs":${getSetting('removedSongs') ?? '[]'}`;
+  // The app's first name, so backups from before 0.9.1 and after look the same.
   return `{"app":"RunningApp","version":1,"weeklyGoalKm":${weeklyGoalKm()},"weeklyGoalRuns":${weeklyGoalRuns()},"raceGoal":${JSON.stringify(raceGoal())},${extra},"runs":[\n${runs.join(',\n')}\n]}`;
 }
 
@@ -377,10 +378,10 @@ export function restoreBackup(text: string) {
   try {
     backup = JSON.parse(text);
   } catch {
-    throw new Error('This file isn’t a RunningApp backup.');
+    throw new Error('This file isn’t a Sanderling backup.');
   }
   if (backup?.app !== 'RunningApp' || !Array.isArray(backup.runs)) {
-    throw new Error('This file isn’t a RunningApp backup.');
+    throw new Error('This file isn’t a Sanderling backup.');
   }
   if (backup.version !== 1) throw new Error('This backup was made by a newer version of the app.');
 

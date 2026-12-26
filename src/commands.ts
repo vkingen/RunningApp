@@ -1,5 +1,5 @@
 import { averageSpeed, formatPace, spokenDuration } from './lib/format';
-import { listPlaylists } from './db';
+import { getPlaylist, listPlaylists } from './db';
 import { closest, playlistName, type Command } from './lib/commands';
 import { kilometres, metres } from './lib/navigator';
 import { findAgain, shuffled } from './lib/songs';
@@ -9,6 +9,7 @@ import { getMusic, nextSong, playSongs, previousSong, setEar, setTalking, stopMu
 import { getNavigation, goBackTo } from './navigation';
 import { getRecorder, pauseRun, resumeRun, startRun } from './recorder';
 import { getSteps, refreshSteps } from './steps';
+import { setAside } from './removed';
 import { speak } from './voice';
 
 /** Carries out a voice command. Most answers are also spoken; `said` is when that's done. */
@@ -60,6 +61,13 @@ async function answer(command: Command, heard: string): Promise<string> {
       if (!music.queue.length) return 'No music is playing.';
       (command === 'nextSong' ? nextSong : previousSong)();
       return getMusic().queue[getMusic().index]?.title ?? 'Done.';
+    case 'removeSong': {
+      const song = music.queue[music.index];
+      if (!song) return 'No music is playing.';
+      const list = music.from === null ? null : getPlaylist(music.from);
+      setAside(song, list?.id ?? null);
+      return list ? `Removed ${song.title} from ${list.name}.` : `${song.title} is on the list of removed songs.`;
+    }
     case 'whatSong': {
       const song = music.queue[music.index];
       return song ? `${song.title}${song.artist ? `, by ${song.artist}` : ''}.` : 'No music is playing.';

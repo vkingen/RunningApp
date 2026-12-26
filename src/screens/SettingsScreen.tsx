@@ -124,7 +124,7 @@ export function SettingsScreen({ onBack, onSetup, onVoice }: Props) {
 
         <Section title="Phone">
           <Button kind="outline" label="Phone setup" onPress={onSetup} />
-          <Text style={styles.body}>RunningApp {version}</Text>
+          <Text style={styles.body}>Sanderling {version}</Text>
         </Section>
       </ScrollView>
       <View style={{ paddingHorizontal: 20, paddingTop: 12 }}>

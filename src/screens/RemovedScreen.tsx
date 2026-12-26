@@ -40,7 +40,7 @@ export function RemovedScreen({ onBack }: { onBack: () => void }) {
     <Page>
       <View style={{ flex: 1, paddingHorizontal: 20 }}>
         <Title>Removed songs</Title>
-        <Text style={styles.body}>Taken out of a playlist, but still on your phone. Tick the ones you want to do something with.</Text>
+        <Text style={styles.body}>You removed these, but they’re still on your phone. Tick the ones you want to do something with.</Text>
         {message && <Text accessibilityLiveRegion="polite" style={styles.message}>{message}</Text>}
         {removed.length > 1 && <Button kind="text" label={all ? 'Tick none' : 'Tick all'} onPress={() => setPicked(all ? [] : removed)} />}
         <FlatList
@@ -52,7 +52,7 @@ export function RemovedScreen({ onBack }: { onBack: () => void }) {
           renderItem={({ item }) => (
             <Row
               title={item.song.title}
-              about={`From ${item.playlist}, ${formatDate(item.at)}`}
+              about={`${item.playlist ? `From ${item.playlist}, ` : ''}${formatDate(item.at)}`}
               ticked={isIn(item)}
               onPress={() => setPicked(isIn(item) ? picked.filter((p) => !samePlace(p.song, item.song)) : [...picked, item])}
             />

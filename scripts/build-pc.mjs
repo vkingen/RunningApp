@@ -1,4 +1,4 @@
-/** Makes pc/RunningApp-PC.html: the whole app in one file you open by double-clicking. */
+/** Makes pc/Sanderling-PC.html: the whole app in one file you open by double-clicking. */
 import { execSync } from 'node:child_process';
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -22,7 +22,8 @@ const library = (path) => readFileSync(join('node_modules', path), 'utf8');
 const script = (code) => `<script>${code.replaceAll('</script', '<\\/script')}</script>\n`;
 const html =
   '<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n' +
-  '<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>RunningApp</title>\n' +
+  '<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>Sanderling</title>\n' +
+  `<link rel="icon" href="data:image/svg+xml;base64,${readFileSync('assets/logo.svg', 'base64')}">\n` +
   `<style>${library('maplibre-gl/dist/maplibre-gl.css')}\nhtml,body{margin:0;height:100%}</style>\n</head>\n` +
   '<body>\n<div id="root"></div>\n' +
   script(library('sql.js/dist/sql-asm.js')) +
@@ -31,6 +32,6 @@ const html =
   '</body>\n</html>\n';
 
 mkdirSync('pc', { recursive: true });
-writeFileSync('pc/RunningApp-PC.html', html);
+writeFileSync('pc/Sanderling-PC.html', html);
 rmSync(out, { recursive: true, force: true });
-console.log(`pc/RunningApp-PC.html is ready (${(html.length / 1e6).toFixed(1)} MB). Double-click it to open the app.`);
+console.log(`pc/Sanderling-PC.html is ready (${(html.length / 1e6).toFixed(1)} MB). Double-click it to open the app.`);
