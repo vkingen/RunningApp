@@ -1,5 +1,18 @@
 import { Barlow_500Medium } from '@expo-google-fonts/barlow/500Medium';
 import { Barlow_600SemiBold } from '@expo-google-fonts/barlow/600SemiBold';
+import { Archivo_500Medium } from '@expo-google-fonts/archivo/500Medium';
+import { Archivo_700Bold } from '@expo-google-fonts/archivo/700Bold';
+import { BricolageGrotesque_500Medium } from '@expo-google-fonts/bricolage-grotesque/500Medium';
+import { BricolageGrotesque_700Bold } from '@expo-google-fonts/bricolage-grotesque/700Bold';
+import { FamiljenGrotesk_500Medium } from '@expo-google-fonts/familjen-grotesk/500Medium';
+import { FamiljenGrotesk_600SemiBold } from '@expo-google-fonts/familjen-grotesk/600SemiBold';
+import { Gabarito_400Regular } from '@expo-google-fonts/gabarito/400Regular';
+import { Gabarito_600SemiBold } from '@expo-google-fonts/gabarito/600SemiBold';
+import { Onest_500Medium } from '@expo-google-fonts/onest/500Medium';
+import { Onest_600SemiBold } from '@expo-google-fonts/onest/600SemiBold';
+import { Saira_300Light } from '@expo-google-fonts/saira/300Light';
+import { Saira_400Regular } from '@expo-google-fonts/saira/400Regular';
+import { Saira_500Medium } from '@expo-google-fonts/saira/500Medium';
 import { BarlowCondensed_600SemiBold } from '@expo-google-fonts/barlow-condensed/600SemiBold';
 import { Jost_400Regular } from '@expo-google-fonts/jost/400Regular';
 import { Jost_500Medium } from '@expo-google-fonts/jost/500Medium';
@@ -16,6 +29,7 @@ import { Frame } from './src/platform/Frame';
 import { prepareStorage, storageReady } from './src/platform/sqlite';
 import { startHandsFree, useHandsFree } from './src/handsFree';
 import { initRecorder, useRecorder } from './src/recorder';
+import { GoalsScreen } from './src/screens/GoalsScreen';
 import { MusicScreen } from './src/screens/MusicScreen';
 import { AddMusicScreen, PlaylistScreen } from './src/screens/PlaylistScreen';
 import { ArmScreen } from './src/screens/ArmScreen';
@@ -31,7 +45,7 @@ import { MapScreen, SummaryScreen } from './src/screens/SummaryScreen';
 import { LookProvider, useLook } from './src/theme';
 
 type Screen =
-  | { name: 'record' | 'setup' | 'settings' | 'progress' | 'runs' | 'music' | 'route' | 'steps' | 'voice' }
+  | { name: 'record' | 'setup' | 'settings' | 'progress' | 'runs' | 'music' | 'route' | 'steps' | 'voice' | 'goals' }
   | { name: 'summary' | 'map'; runId: number }
   | { name: 'playlist' | 'addMusic'; id: number };
 
@@ -46,6 +60,19 @@ export default function App() {
     Manrope_500Medium,
     Manrope_600SemiBold,
     Manrope_700Bold,
+    Archivo_500Medium,
+    Archivo_700Bold,
+    BricolageGrotesque_500Medium,
+    BricolageGrotesque_700Bold,
+    FamiljenGrotesk_500Medium,
+    FamiljenGrotesk_600SemiBold,
+    Gabarito_400Regular,
+    Gabarito_600SemiBold,
+    Onest_500Medium,
+    Onest_600SemiBold,
+    Saira_300Light,
+    Saira_400Regular,
+    Saira_500Medium,
   });
   useEffect(() => {
     if (!ready) prepareStorage().then(() => setReady(true));
@@ -61,7 +88,7 @@ export default function App() {
 }
 
 function Screens() {
-  const { dark } = useLook();
+  const { dark, design } = useLook();
   // The screens you came through, so Back always returns to the previous one.
   const [stack, setStack] = useState<Screen[]>(() => [
     { name: 'record' },
@@ -91,7 +118,7 @@ function Screens() {
   }, [stack, armed]);
 
   // While paused, the record screen swaps light and dark.
-  const lightText = dark !== (!armed && screen.name === 'record' && status === 'paused');
+  const lightText = dark !== (!armed && screen.name === 'record' && status === 'paused' && design === 'classic');
   return (
     <SafeAreaProvider>
       <StatusBar style={lightText ? 'light' : 'dark'} />
@@ -104,6 +131,7 @@ function Screens() {
             onMusic={() => open({ name: 'music' })}
             onRoute={() => open({ name: 'route' })}
             onSteps={() => open({ name: 'steps' })}
+            onGoals={() => open({ name: 'goals' })}
             onSettings={() => open({ name: 'settings' })}
             onSetup={() => open({ name: 'setup' })}
             onFinished={(runId) => open({ name: 'summary', runId })}
@@ -115,6 +143,9 @@ function Screens() {
         )}
         {screen.name === 'route' && <RouteScreen onBack={back} />}
         {screen.name === 'steps' && <StepsScreen onBack={back} />}
+        {screen.name === 'goals' && (
+          <GoalsScreen onBack={back} onSteps={() => open({ name: 'steps' })} onProgress={() => open({ name: 'progress' })} />
+        )}
         {screen.name === 'voice' && <VoiceScreen onBack={back} />}
         {screen.name === 'music' && <MusicScreen onBack={back} onPlaylist={(id) => open({ name: 'playlist', id })} />}
         {screen.name === 'playlist' && (

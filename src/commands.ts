@@ -1,31 +1,34 @@
 import { averageSpeed, formatPace, spokenDuration } from './lib/format';
-import type { Command } from './lib/commands';
+import { listPlaylists } from './db';
+import { closest, playlistName, type Command } from './lib/commands';
 import { kilometres, metres } from './lib/navigator';
-import { shuffled } from './lib/songs';
+import { findAgain, shuffled } from './lib/songs';
 import { dayOf } from './lib/steps';
-import { loadLibrary } from './library';
-import { getMusic, nextSong, playSongs, previousSong, setTalking, stopMusic, togglePlay } from './music';
+import { getLibrary, loadLibrary } from './library';
+import { getMusic, nextSong, playSongs, previousSong, setEar, setTalking, stopMusic, togglePlay } from './music';
 import { getNavigation, goBackTo } from './navigation';
 import { getRecorder, pauseRun, resumeRun, startRun } from './recorder';
 import { getSteps, refreshSteps } from './steps';
 import { speak } from './voice';
 
-/** Carries out a voice command. Returns what to show; most answers are also spoken. */
-export async function obey(command: Command): Promise<string> {
-  const reply = await answer(command);
+/** Carries out a voice command. Most answers are also spoken; `said` is when that's done. */
+export async function obey(command: Command, heard = ''): Promise<{ reply: string; said: Promise<void> }> {
+  const reply = await answer(command, heard);
   // Music commands answer by themselves: you hear them happen.
-  if (!QUIET.has(command) || reply.startsWith('No ')) speak(reply);
-  return reply;
+  const quiet = QUIET.has(command) && !reply.startsWith('No ');
+  return { reply, said: quiet ? Promise.resolve() : speak(reply) };
 }
 
-const QUIET = new Set<Command>(['playMusic', 'pauseMusic', 'stopMusic', 'nextSong', 'previousSong', 'talkOn', 'talkOff']);
+const library = async () => (await loadLibrary(false)) ?? getLibrary() ?? [];
+
+const QUIET = new Set<Command>(['playMusic', 'pauseMusic', 'stopMusic', 'nextSong', 'previousSong', 'talkOn', 'talkOff', 'earLeft', 'earRight', 'earBoth', 'stopListening']);
 
 const spokenPace = (speed: number | null) => {
   const [m, s] = formatPace(speed).split(':');
   return m === '–' ? null : `${m} ${s === '00' ? 'minutes' : s.replace(/^0/, 'oh ')} per kilometre`;
 };
 
-async function answer(command: Command): Promise<string> {
+async function answer(command: Command, heard: string): Promise<string> {
   const music = getMusic();
   const { tracker, status, lastPoint } = getRecorder();
   const { guidance, plan } = getNavigation();
@@ -41,7 +44,7 @@ async function answer(command: Command): Promise<string> {
         if (!music.playing) togglePlay();
         return 'Playing.';
       }
-      const songs = (await loadLibrary(false)) ?? [];
+      const songs = await library();
       if (!songs.length) return 'No music found. Open Music once to allow it.';
       await playSongs(shuffled(songs));
       return 'Playing all your music.';
@@ -61,6 +64,26 @@ async function answer(command: Command): Promise<string> {
       const song = music.queue[music.index];
       return song ? `${song.title}${song.artist ? `, by ${song.artist}` : ''}.` : 'No music is playing.';
     }
+    case 'playlist': {
+      const lists = listPlaylists();
+      if (!lists.length) return 'No playlists yet. Make one under Music.';
+      const wanted = playlistName(heard);
+      const names = lists.slice(0, 5).map((p) => p.name).join(', ');
+      if (!wanted) return `You have ${names}.`;
+      const list = closest(wanted, lists);
+      if (!list) return `No playlist sounds like ${wanted}. You have ${names}.`;
+      const songs = findAgain(list.songs, await library());
+      if (!songs.length) return `No songs found for ${list.name}.`;
+      await playSongs(songs);
+      return `Playing ${list.name}.`;
+    }
+    case 'earLeft':
+    case 'earRight':
+    case 'earBoth':
+      setEar(command === 'earLeft' ? 'left' : command === 'earRight' ? 'right' : 'both');
+      return command === 'earLeft' ? 'Sound in your left ear.' : command === 'earRight' ? 'Sound in your right ear.' : 'Sound in both ears.';
+    case 'stopListening':
+      return 'Stopped listening.';
     case 'talkOn':
       setTalking(true);
       return 'Music almost off.';
@@ -116,7 +139,7 @@ async function answer(command: Command): Promise<string> {
       }
     }
     case 'help':
-      return 'Try: next song, talk, how far, pace, next turn, or take me back.';
+      return 'Try: next song, talk, how far, pace, playlist and its name, next turn, or take me back.';
   }
 }
 

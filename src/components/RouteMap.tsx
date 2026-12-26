@@ -5,6 +5,7 @@ import { config } from '../config';
 import { toLine } from '../lib/geo';
 import { boundsOf, dot, toLines, type RouteMapProps } from '../lib/route';
 import { themed, useLook } from '../theme';
+import { MapCredit } from './MapCredit';
 
 export function RouteMap({ path, follow, plan, interactive = false, onPress }: RouteMapProps) {
   const styles = useStyles();
@@ -40,7 +41,7 @@ export function RouteMap({ path, follow, plan, interactive = false, onPress }: R
         touchPitch={false}
         logo={false}
         compass={false}
-        attributionPosition={{ bottom: 8, right: 8 }}
+        attribution={false}
         onPress={onPress}
         onDidFailLoadingMap={() => setFailed(true)}
         onDidFinishLoadingMap={() => setFailed(false)}
@@ -71,6 +72,7 @@ export function RouteMap({ path, follow, plan, interactive = false, onPress }: R
           </GeoJSONSource>
         )}
       </Map>
+      <MapCredit />
       {failed && (
         <View style={styles.failed} pointerEvents="none">
           <Text style={styles.failedText}>The map needs internet. Your route is saved.</Text>

@@ -5,6 +5,7 @@ import { RouteMap } from '../components/RouteMap';
 import { Splits } from '../components/Splits';
 import { Button, Page, Section, Stat } from '../components/ui';
 import { config } from '../config';
+import { SummaryTop } from '../designs/SummaryTop';
 import { deleteRun, describeRun, getRun, listRecords, replay } from '../db';
 import { shareGpx } from '../files';
 import { paceSeries, splits } from '../lib/analysis';
@@ -19,7 +20,7 @@ type Props = { runId: number; onClose: () => void; onSetup: () => void; onMap: (
 
 export function SummaryScreen({ runId, onClose, onSetup, onMap, onRunAgain }: Props) {
   const styles = useStyles();
-  const { colors } = useLook();
+  const { colors, design } = useLook();
   const [run] = useState(() => getRun(runId));
   const [name, setName] = useState(run?.name ?? '');
   const [notes, setNotes] = useState(run?.notes ?? '');
@@ -66,7 +67,8 @@ export function SummaryScreen({ runId, onClose, onSetup, onMap, onRunAgain }: Pr
           />
           <Text style={styles.date}>{formatDate(run.startedAt)}. Tap the name to change it.</Text>
 
-          <View style={styles.stats}>
+          {design !== 'classic' && <SummaryTop km={formatDistance(run.distanceM)} time={formatDuration(run.movingMs)} pace={formatPace(average)} />}
+          <View style={[styles.stats, design !== 'classic' && { display: 'none' }]}>
             <Stat value={formatDistance(run.distanceM)} label="km" color={colors.accent} size={40} />
             <Stat value={formatDuration(run.movingMs)} label="Time" color={colors.accent} size={40} />
             <Stat value={formatPace(average)} label="Average /km" color={colors.accent} size={40} />

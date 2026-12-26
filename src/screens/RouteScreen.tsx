@@ -2,18 +2,20 @@ import { useEffect, useRef, useState } from 'react';
 import { Keyboard, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { PlanMap } from '../components/PlanMap';
 import { Button, Choices, Page, Stepper, Toggle } from '../components/ui';
-import { deletePlan, isOn, listPlans, savePlan } from '../db';
-import { fromMetres, lengths, type Place } from '../lib/geo';
+import { deletePlan, getSetting, isOn, listPlans, savePlan, setSetting } from '../db';
+import { lengths, type Place } from '../lib/geo';
 import { formatDistance } from '../lib/format';
 import type { Plan } from '../lib/plan';
+import { clockwise, reversed } from '../lib/directions';
 import { onMap, shapes, startNear, tidy, wordOutline } from '../lib/shapes';
-import { chooseRoute } from '../navigation';
+import { chooseRoute, clearRoute, useNavigation } from '../navigation';
 import { Location } from '../platform/location';
 import { getRecorder, startGps, stopGps, useRecorder } from '../recorder';
-import { routeDrawing, routeLoop, routeTo, searchPlaces, type Found } from '../routing';
+import { bestSpot, routeDrawing, routeLoop, routeRound, routeTo, searchPlaces, type Asking, type Found, type Traced } from '../routing';
 import { themed, useLook } from '../theme';
 
 type Tab = 'to' | 'loop' | 'draw' | 'saved';
+type Back = 'other' | 'same' | 'one';
 type Shape = string; // a shape's id, 'word' or 'free'
 
 const COPENHAGEN: Place = { lat: 55.6761, lon: 12.5683 };
@@ -24,6 +26,7 @@ export function RouteScreen({ onBack }: { onBack: () => void }) {
   const styles = useStyles();
   const { colors } = useLook();
   const { lastPoint } = useRecorder();
+  const { plan: chosen } = useNavigation();
   const here: Place | null = lastPoint && { lat: lastPoint.lat, lon: lastPoint.lon };
   const [start] = useState<Place>(here ?? COPENHAGEN);
   const [tab, setTab] = useState<Tab>('loop');
@@ -36,7 +39,7 @@ export function RouteScreen({ onBack }: { onBack: () => void }) {
   const [text, setText] = useState('');
   const [found, setFound] = useState<Found[]>([]);
   const [target, setTarget] = useState<{ place: Place; name: string } | null>(null);
-  const [andBack, setAndBack] = useState(true);
+  const [back, setBack] = useState<Back>('other');
   const [km, setKm] = useState(5);
 
   const [shape, setShape] = useState<Shape>('heart');
@@ -88,13 +91,13 @@ export function RouteScreen({ onBack }: { onBack: () => void }) {
     setBusy(null);
   };
 
-  const find = async (label: string, task: (current: () => boolean) => Promise<Plan>) => {
+  const find = async (label: string, task: (asking: Asking) => Promise<Plan>) => {
     forget();
     const mine = question.current;
     const current = () => question.current === mine;
     setBusy(label);
     try {
-      const next = await task(current);
+      const next = await task({ wanted: current, say: (text) => current() && setBusy(text) });
       if (!current()) return;
       setPlan(next);
       setFit(next.line);
@@ -110,12 +113,16 @@ export function RouteScreen({ onBack }: { onBack: () => void }) {
     return here;
   };
 
-  const go = (next: { place: Place; name: string }, back = andBack) => {
+  const go = (next: { place: Place; name: string }, how = back) => {
     Keyboard.dismiss();
     setTarget(next);
     setFound([]);
     setText('');
-    find('Finding a route…', async () => routeTo(from(), next.place, next.name, back, wishes()));
+    find('Finding a route…', async (asking) =>
+      how === 'other'
+        ? routeRound(from(), next.place, next.name, isOn('lit'), asking)
+        : routeTo(from(), next.place, next.name, how === 'same', wishes()),
+    );
   };
   const search = async () => {
     if (!text.trim()) return;
@@ -131,47 +138,32 @@ export function RouteScreen({ onBack }: { onBack: () => void }) {
       setBusy(null);
     }
   };
-  const loop = () => find('Finding a loop…', async () => routeLoop(from(), km, wishes()));
+  const loop = () => find('Finding a loop…', async (asking) => {
+      const found = await routeLoop(from(), km, isOn('lit'), asking);
+      return clockwise(found.line) === (getSetting('clockwise') !== '0') ? found : (reversed(found) ?? found);
+    });
+  /** The same streets the other way round */
+  const turnRound = () => {
+    const other = plan && reversed(plan);
+    if (!other) return;
+    setPlan(other);
+    if (tab === 'loop') setSetting('clockwise', clockwise(other.line) ? '1' : '0');
+  };
 
   const name = shape === 'word' ? word.toUpperCase() : shape === 'free' ? 'My drawing' : shapes.find((s) => s.id === shape)!.name;
   const drawn = (line: Place[]) => (here ? startNear(line, here) : line);
-  const trace = () =>
-    find('Following the streets…', async (current) => {
-      const line = drawn(outline);
-      const result = await routeDrawing(line, name, wishes());
-      if (current()) {
-        setPinned(line);
-        setLooks(result.likeness);
-      }
-      return result.plan;
-    });
+  const show = (result: Traced, asking: Asking) => {
+    if (asking.wanted()) {
+      setPinned(result.drawing);
+      setLooks(result.likeness);
+    }
+    return result.plan;
+  };
+  const trace = () => find('Following your drawing…', async (asking) => show(await routeDrawing(drawn(outline), name, asking), asking));
   /** Streets differ from block to block, so moving or turning the drawing a little can help a lot. */
   const improve = () => {
-    const before = pinned!;
-    const original = plan!;
-    const score = looks ?? 0;
-    find('Trying other spots…', async (current) => {
-      let best = { line: before, plan: original, likeness: score };
-      const middle = {
-        lat: (Math.min(...before.map((p) => p.lat)) + Math.max(...before.map((p) => p.lat))) / 2,
-        lon: (Math.min(...before.map((p) => p.lon)) + Math.max(...before.map((p) => p.lon))) / 2,
-      };
-      for (let i = 0; i < 4 && current(); i++) {
-        setBusy(`Trying other spots, ${i + 1} of 4…`);
-        const spot = fromMetres(middle, (Math.random() - 0.5) * 500, (Math.random() - 0.5) * 500);
-        const dLat = spot.lat - middle.lat;
-        const dLon = spot.lon - middle.lon;
-        const line = drawn(before.map((p) => ({ lat: p.lat + dLat, lon: p.lon + dLon })));
-        const result = await routeDrawing(line, name, wishes()).catch(() => null);
-        if (result && result.likeness > best.likeness) best = { line, ...result };
-      }
-      if (current()) {
-        setPinned(best.line);
-        setLooks(best.likeness);
-        if (best.plan === original) setMessage('This was already the best fit nearby. Move the map or change the size to try elsewhere.');
-      }
-      return best.plan;
-    });
+    const line = drawn(outline);
+    find('Trying other spots…', async (asking) => show(await bestSpot(line, name, asking), asking));
   };
 
   const ready = tab === 'draw' && (shape === 'word' ? outline.length > 1 : shape === 'free' ? freehand.length > 1 && !drawing : true);
@@ -182,6 +174,7 @@ export function RouteScreen({ onBack }: { onBack: () => void }) {
       <PlanMap
         centre={start}
         line={plan?.line ?? []}
+        arrows={plan !== null && plan.kind !== 'to'}
         outline={outline}
         pins={pins}
         here={here}
@@ -216,6 +209,16 @@ export function RouteScreen({ onBack }: { onBack: () => void }) {
           />
         )}
 
+        {chosen && !plan && !drawing && !busy && (
+          <View style={styles.savedRow}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.soft}>Your route now</Text>
+              <Text numberOfLines={1} style={styles.bold}>{chosen.name}, {formatDistance(chosen.lengthM)} km</Text>
+            </View>
+            <Button kind="text" label="Remove" onPress={clearRoute} />
+          </View>
+        )}
+
         {tab === 'to' && !plan && (
           <>
             <TextInput
@@ -238,14 +241,15 @@ export function RouteScreen({ onBack }: { onBack: () => void }) {
         )}
         {tab === 'to' && target && (
           <Choices
-            value={andBack ? 'back' : 'one'}
+            value={back}
             options={[
-              { id: 'back', name: 'There and back' },
+              { id: 'other', name: 'Another way back' },
+              { id: 'same', name: 'Same way back' },
               { id: 'one', name: 'One way' },
             ]}
             onChoose={(id) => {
-              setAndBack(id === 'back');
-              go(target, id === 'back');
+              setBack(id);
+              go(target, id);
             }}
           />
         )}
@@ -256,7 +260,7 @@ export function RouteScreen({ onBack }: { onBack: () => void }) {
             name="distance"
             onChange={(by) => {
               forget();
-              setKm(Math.min(42, Math.max(1, km + by)));
+              setKm(Math.min(tab === 'loop' ? 21 : 25, Math.max(1, km + by)));
             }}
           />
         )}
@@ -289,7 +293,7 @@ export function RouteScreen({ onBack }: { onBack: () => void }) {
             <Text style={styles.soft}>
               {shape === 'free'
                 ? 'Move the map to where you want to run, then draw in one stroke.'
-                : 'Move the map to place it. Bigger drawings are easier to recognise.'}
+                : 'Move the map to place it, or let the app find a good spot nearby. Bigger drawings are easier to recognise.'}
             </Text>
           </>
         )}
@@ -339,7 +343,10 @@ export function RouteScreen({ onBack }: { onBack: () => void }) {
             </Text>
           </View>
         )}
-        {(tab === 'loop' || tab === 'to') && !plan && !busy && <Toggle setting="lit" label="Prefer lit streets" />}
+        {plan && !busy && tab !== 'to' && tab !== 'saved' && plan.names && <Text style={styles.soft}>The arrows show which way round you run.</Text>}
+        {(tab === 'loop' || tab === 'to') && !plan && !busy && (
+          <Toggle setting="lit" label="Stay on streets" about="Avoids paths through parks and along water, which are often unlit." />
+        )}
       </ScrollView>
 
       <View style={styles.actions}>
@@ -352,8 +359,21 @@ export function RouteScreen({ onBack }: { onBack: () => void }) {
             }}
           />
         )}
-        {tab === 'loop' && !busy && <Button kind={plan ? 'outline' : 'solid'} label={plan ? 'Try another' : 'Find a loop'} onPress={loop} />}
+        {tab === 'loop' && !busy && !plan && <Button label="Find a loop" onPress={loop} />}
+        {plan && !busy && tab !== 'draw' && plan.names && (
+          <View style={styles.pair}>
+            <View style={{ flex: 1 }}>
+              <Button kind="outline" label="Reverse" onPress={turnRound} />
+            </View>
+            {tab === 'loop' && (
+              <View style={{ flex: 1 }}>
+                <Button kind="outline" label="New loop" onPress={loop} />
+              </View>
+            )}
+          </View>
+        )}
         {tab === 'draw' && !busy && !plan && ready && <Button label="Find the streets" onPress={trace} />}
+        {tab === 'draw' && !busy && !plan && ready && <Button kind="outline" label="Find a good spot" onPress={improve} />}
         {tab === 'draw' && !busy && !plan && shape === 'free' && !drawing && (
           <Button
             kind={ready ? 'outline' : 'solid'}
@@ -368,7 +388,7 @@ export function RouteScreen({ onBack }: { onBack: () => void }) {
         {tab === 'draw' && !busy && plan && (
           <View style={styles.pair}>
             <View style={{ flex: 1 }}>
-              <Button kind="outline" label="Better fit" onPress={improve} />
+              <Button kind="outline" label="Good spot" onPress={improve} />
             </View>
             <View style={{ flex: 1 }}>
               <Button kind="outline" label="Change it" onPress={forget} />

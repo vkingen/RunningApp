@@ -18,6 +18,7 @@ export function PlaylistScreen({ id, onBack, onAdd }: Props) {
   const library = useLibrary();
   const music = useMusic();
   const [list, setList] = useState(() => getPlaylist(id));
+  const [name, setName] = useState(list?.name ?? '');
   const [message, setMessage] = useState<string | null>(null);
   useEffect(() => {
     if (!library) loadLibrary(false).catch(() => {});
@@ -47,11 +48,16 @@ export function PlaylistScreen({ id, onBack, onAdd }: Props) {
       <View style={{ flex: 1, paddingHorizontal: 20 }}>
         <TextInput
           accessibilityLabel="Name of the playlist"
-          defaultValue={list.name}
-          onChangeText={(name) => change({ name: name.trim() || 'Playlist' })}
+          value={name}
+          onChangeText={(next) => {
+            setName(next);
+            // An empty box is fine while you type. The old name stays until there is a new one.
+            if (next.trim()) change({ name: next.trim() });
+          }}
+          onBlur={() => !name.trim() && setName(list.name)}
           selectTextOnFocus
           maxLength={40}
-          placeholder="Name"
+          placeholder="Name of the playlist"
           placeholderTextColor={colors.soft}
           style={styles.name}
         />

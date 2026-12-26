@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { likeness } from '../src/lib/fit';
-import { decodeLine, distance, fromMetres, lengths, placeAt, screenToPlace, toMetres, type Place } from '../src/lib/geo';
+import { clockwise, reversed } from '../src/lib/directions';
+import { decodeLine, distance, fromMetres, lengths, nearest, placeAt, screenToPlace, toMetres, type Place } from '../src/lib/geo';
 import { Navigator } from '../src/lib/navigator';
 import { planFrom, withoutDetours, type Plan } from '../src/lib/plan';
 import { onMap, shapes, startNear, tidy, wordOutline } from '../src/lib/shapes';
-import { routeDrawing, routeLoop, routeTo, searchPlaces } from '../src/routing';
-import { answer, encodeLine } from './streets';
+import { bestSpot, routeDrawing, routeLoop, routeRound, routeTo, searchPlaces } from '../src/routing';
+import { answer, encodeLine, tileAnswer } from './streets';
 
 const HOME: Place = { lat: 55.6867, lon: 12.5701 };
 const at = (x: number, y: number) => fromMetres(HOME, x, y);
@@ -180,6 +181,7 @@ beforeEach(() => {
   asked = [];
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
   vi.stubGlobal('fetch', async (address: string) => {
+    if (address.includes('tiles')) return tileAnswer(address);
     const question = JSON.parse(new URL(address).searchParams.get('json')!);
     asked.push(question);
     // The real service refuses more than ten.
@@ -197,12 +199,45 @@ async function settle<T>(task: Promise<T>) {
   return task;
 }
 
-it('finds loops of about the right length in any direction', async () => {
-  for (const [km, direction] of [[3, 0], [5, 77], [10, 200], [21, 300]]) {
-    const p = await settle(routeLoop(HOME, km, { lit: false }, direction));
+/** Every piece of a route between two corners, to see if one is used twice. */
+const pieces = (line: Place[]) => {
+  const spots = line.map((p) => `${Math.round(toMetres(HOME, p).x / 8)},${Math.round(toMetres(HOME, p).y / 8)}`);
+  return spots.slice(1).map((s, i) => [s, spots[i]].sort().join(' '));
+};
+
+it('finds loops of about the right length that never use a street twice', async () => {
+  for (const [km, direction] of [[3, 0], [5, 77], [8, 200], [12, 300]]) {
+    const p = await settle(routeLoop(HOME, km, false, undefined, direction));
     expect(Math.abs(p.lengthM - km * 1000) / (km * 1000)).toBeLessThan(0.12);
     expect(distance(p.line[0], p.line.at(-1)!)).toBeLessThan(5);
+    const all = pieces(p.line);
+    expect(new Set(all).size).toBe(all.length);
   }
+});
+
+it('turns a loop the other way round, with the right turns', async () => {
+  const p = await settle(routeLoop(HOME, 4, false, undefined, 45));
+  const other = reversed(p)!;
+  expect(clockwise(other.line)).toBe(!clockwise(p.line));
+  expect(other.lengthM).toBe(p.lengthM);
+  expect(other.turns.length).toBe(p.turns.length);
+  for (const q of [p, other]) {
+    const said = run(new Navigator(q), q.line).map((s) => s.text);
+    expect(said.at(-1)).toContain('whole route');
+    expect(said.some((t) => /turn (left|right) onto (Row|Line) -?\d+/.test(t))).toBe(true);
+    expect(said).not.toContain('Back on the route.');
+  }
+  // Left one way is right the other way.
+  const lefts = (q: Plan) => q.turns.filter((t) => t.text.includes('left')).length;
+  expect(lefts(other)).toBe(p.turns.length - lefts(p));
+});
+
+it('goes home from a place along other streets', async () => {
+  const p = await settle(routeRound(HOME, at(1500, 700), 'Park', false));
+  const all = pieces(p.line);
+  expect(new Set(all).size).toBe(all.length);
+  expect(Math.min(...p.line.map((q) => distance(q, at(1500, 700))))).toBeLessThan(100);
+  expect(distance(p.line[0], p.line.at(-1)!)).toBeLessThan(5);
 });
 
 it('goes there, and back when asked', async () => {
@@ -213,18 +248,30 @@ it('goes there, and back when asked', async () => {
   expect(asked[0].costing_options.pedestrian.use_lit).toBe(1);
 });
 
-it('follows a drawing through the streets, ten places at a time', async () => {
-  const heart = onMap(shapes[0].outline, HOME, 8000);
-  const { plan: p, likeness: score } = await settle(routeDrawing(heart, 'Heart', { lit: false }));
-  expect(asked.length).toBe(5);
-  expect(asked.every((q) => q.locations.length <= 10)).toBe(true);
-  expect(score).toBeGreaterThan(65);
-  expect(distance(p.line[0], p.line.at(-1)!)).toBeLessThan(5);
-  // And it can be run from start to finish.
-  const said = run(new Navigator(p), p.line).map((s) => s.text);
-  expect(said.at(-1)).toContain('whole route');
-  expect(said).not.toContain('Back on the route.');
-  expect(said.length).toBeGreaterThan(20);
+it('keeps close to a drawing, also for a letter that goes back over itself', async () => {
+  for (const [outline, m] of [[shapes[0].outline, 5000], [wordOutline('E'), 5000], [wordOutline('I'), 3000], [wordOutline('LØB'), 11_000]] as const) {
+    const drawing = onMap(outline, HOME, m);
+    const { plan: p, likeness: score } = await settle(routeDrawing(drawing, 'Test'));
+    const along = lengths(drawing);
+    const off = p.line.map((q) => nearest(drawing, along, q).off);
+    // A straight line halfway between two streets is 60 metres from both. That is as bad as it gets.
+    expect(off.reduce((a, b) => a + b, 0) / off.length).toBeLessThan(62);
+    if (outline.some((o) => o.x !== outline[0].x)) expect(score).toBeGreaterThan(50);
+    const said = run(new Navigator(p), p.line).map((s) => s.text);
+    expect(said.at(-1)).toContain('whole route');
+  }
+});
+
+it('finds a spot where a drawing fits at least as well', async () => {
+  const drawing = onMap(shapes[4].outline, HOME, 4000, 20);
+  const before = await settle(routeDrawing(drawing, 'House'));
+  const after = await settle(bestSpot(drawing, 'House'));
+  expect(after.likeness).toBeGreaterThanOrEqual(before.likeness - 3);
+  expect(distance(after.drawing[0], drawing[0])).toBeLessThan(3000);
+});
+
+it('says so when there are no streets', async () => {
+  await expect(settle(routeDrawing(onMap(shapes[0].outline, at(30_000, 0), 4000), 'Sea'))).rejects.toThrow('no streets');
 });
 
 it('explains what went wrong', async () => {

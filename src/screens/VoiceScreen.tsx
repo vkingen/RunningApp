@@ -83,6 +83,14 @@ export function VoiceScreen({ onBack }: { onBack: () => void }) {
           </View>
         </Section>
 
+        <Section title="Several commands in a row">
+          <Toggle
+            setting="keepListening"
+            label="Keep listening"
+            about="After a command it goes on listening, so one press is enough for several. It stops when you say “stop listening”, press again, or say nothing for 8 seconds."
+          />
+        </Section>
+
         {GROUPS.map((group) => (
           <Section key={group} title={group}>
             {shown

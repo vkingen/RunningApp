@@ -15,6 +15,9 @@ export type Plan = {
   line: Place[];
   lengthM: number;
   turns: Turn[];
+  /** Street name of each piece of the line, and the points that are junctions. Needed to turn the route round. */
+  names?: string[];
+  junctions?: number[];
 };
 
 export type Trip = {

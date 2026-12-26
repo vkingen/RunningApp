@@ -21,12 +21,12 @@ export function pressHeadset(button: HeadsetButton) {
   return true;
 }
 
-function beep() {
+function beep(start: boolean) {
   const sound = new AudioContext();
   const tone = sound.createOscillator();
   const volume = sound.createGain();
   volume.gain.value = 0.15;
-  tone.frequency.value = 880;
+  tone.frequency.value = start ? 880 : 440;
   tone.connect(volume).connect(sound.destination);
   tone.onended = () => sound.close();
   tone.start();
@@ -63,6 +63,7 @@ export const phone = {
   setHeadset: (m: HeadsetMode, _alone: boolean) => void (mode = m),
   setMicrophoneReady: (_on: boolean) => {},
   beep,
+  wait: (ms: number) => new Promise<void>((r) => setTimeout(r, ms)),
   addListener(name: 'onSteps' | 'onHeadset' | 'onScreenOff', listener: (e: any) => void) {
     if (name === 'onHeadset') onHeadset = listener;
     if (name === 'onScreenOff') onScreenOff = () => listener({});

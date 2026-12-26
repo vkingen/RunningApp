@@ -3,6 +3,7 @@ import { View } from 'react-native';
 import { config } from '../config';
 import { toLine } from '../lib/geo';
 import { boundsOf, dot, toLines, type RouteMapProps } from '../lib/route';
+import { MapCredit } from './MapCredit';
 import { useLook } from '../theme';
 
 /** PC version only: the same map, drawn by MapLibre for browsers. */
@@ -33,7 +34,7 @@ export function RouteMap({ path, follow, plan, interactive = false, onPress }: R
       container: box.current,
       style: dark ? config.mapStyleDark : config.mapStyle,
       interactive,
-      attributionControl: { compact: true },
+      attributionControl: false,
       ...(live || p.length === 0
         ? { center: f ? [f.lon, f.lat] : [12.5683, 55.6761], zoom: 15 }
         : { bounds: boundsOf(p), fitBoundsOptions: { padding: 32 } }),
@@ -59,5 +60,10 @@ export function RouteMap({ path, follow, plan, interactive = false, onPress }: R
 
   useEffect(update, [path, path.length, follow?.lat, follow?.lon, plan]);
 
-  return <View ref={box} style={{ flex: 1, overflow: 'hidden', backgroundColor: colors.line }} />;
+  return (
+    <View style={{ flex: 1, overflow: 'hidden', backgroundColor: colors.line }}>
+      <View ref={box} style={{ flex: 1 }} />
+      <MapCredit />
+    </View>
+  );
 }

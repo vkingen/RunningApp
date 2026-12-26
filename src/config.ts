@@ -45,11 +45,13 @@ export const config = {
 
   /** Free route service run by FOSSGIS. Fine for personal use and testing, not for a published app. */
   routeService: 'https://valhalla1.openstreetmap.de/route',
+  /** The streets, for loops and drawings. The same free tiles as the map. */
+  streetTiles: 'https://tiles.openfreemap.org/planet',
   /** Free address search from Komoot, and OpenStreetMap's own for when that is down. The same applies. */
   searchService: 'https://photon.komoot.io/api/',
   searchBackup: 'https://nominatim.openstreetmap.org/search',
   /** The free services want to know which app is asking. */
-  appName: 'RunningApp/0.6 (personal project; github.com/vkingen/RunningApp)',
+  appName: 'RunningApp/0.8 (personal project; github.com/vkingen/RunningApp)',
 
   /** Daily step goal until you choose your own. */
   defaultStepGoal: 8000,
@@ -62,6 +64,8 @@ export const config = {
   recordDistances: [1000, 5000, 10000, 21097.5],
   /** Weekly goal until you choose your own (kilometres). */
   defaultWeeklyGoalKm: 10,
+  /** Runs per week until you choose your own */
+  defaultWeeklyRuns: 2,
 
   /** Free maps from OpenFreeMap. Others to try: bright, liberty, fiord. */
   mapStyle: 'https://tiles.openfreemap.org/styles/positron',

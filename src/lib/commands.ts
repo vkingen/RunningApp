@@ -4,7 +4,8 @@ export type Command =
   | 'talkOn' | 'talkOff'
   | 'distance' | 'pace' | 'time' | 'status' | 'steps'
   | 'startRun' | 'pauseRun' | 'resumeRun'
-  | 'nextTurn' | 'remaining' | 'goBack' | 'help';
+  | 'nextTurn' | 'remaining' | 'goBack' | 'help'
+  | 'earLeft' | 'earRight' | 'earBoth' | 'playlist' | 'stopListening';
 
 type Rule = { id: Command; group: string; say: string; does: string; /** All words in one of these groups must be heard */ words: string[] };
 
@@ -13,10 +14,15 @@ type Rule = { id: Command; group: string; say: string; does: string; /** All wor
  * Each entry in `words` is one way to say it; every word in it must be there. `a|b` means either.
  */
 export const commands: Rule[] = [
+  { id: 'stopListening', group: 'Listening', say: 'Stop listening', does: 'Ends it at once. It also ends by itself after 8 quiet seconds', words: ['stop|end|quit|finish listening|listen', 'thats all|it'] },
+  { id: 'earLeft', group: 'Music', say: 'Left ear', does: 'Plays everything in your left ear', words: ['left ear|year|ears|side'] },
+  { id: 'earRight', group: 'Music', say: 'Right ear', does: 'Plays everything in your right ear', words: ['right|write ear|year|ears|side'] },
+  { id: 'earBoth', group: 'Music', say: 'Both ears', does: 'Plays in both ears again', words: ['both|two ears|ear|years|sides'] },
   { id: 'talkOff', group: 'Music', say: 'Stop talking', does: 'Brings the music back up', words: ['stop|end|finish|done talk|talking', 'talk off'] },
   { id: 'talkOn', group: 'Music', say: 'Talk', does: 'Turns the music almost off so you can talk', words: ['talk', 'quiet', 'talking'] },
   { id: 'nextSong', group: 'Music', say: 'Next song', does: 'Skips to the next song', words: ['next|skip song|track|music', 'skip'] },
   { id: 'previousSong', group: 'Music', say: 'Previous song', does: 'Goes back a song', words: ['previous|last|back song|track'] },
+  { id: 'playlist', group: 'Music', say: 'Playlist “name”', does: 'Plays that playlist. Say only “playlist” to hear which ones you have', words: ['playlist|playlists'] },
   { id: 'whatSong', group: 'Music', say: 'What song is this', does: 'Says the title and artist', words: ['what|which|whats song|playing'] },
   { id: 'pauseMusic', group: 'Music', say: 'Pause music', does: 'Pauses the song', words: ['pause|hold music|song|track'] },
   { id: 'stopMusic', group: 'Music', say: 'Stop music', does: 'Stops the music', words: ['stop|end|off music|song|track|playing'] },
@@ -37,10 +43,49 @@ export const commands: Rule[] = [
 
 const clean = (text: string) => text.toLowerCase().replace(/['’]/g, '').replace(/[^a-zæøå0-9]+/g, ' ').trim().split(' ');
 
+/** "Play the playlist Friday run please" gives "friday run". */
+export function playlistName(text: string) {
+  const words = clean(text).join(' ');
+  return (words.match(/\bplay ?lists?\b(?: called| named)? ?(.*)$/)?.[1] ?? '').replace(/ please$/, '').trim();
+}
+
+/** The playlist that sounds most like what was heard, or null. Speech recognition rarely gets a name exactly right. */
+export function closest<T extends { name: string }>(heard: string, lists: T[]): T | null {
+  const plain = (text: string) => clean(text).join('').replace(/æ/g, 'ae').replace(/ø/g, 'o').replace(/å/g, 'a');
+  const wanted = plain(heard);
+  if (!wanted) return null;
+  let best: T | null = null;
+  let most = 0.5;
+  for (const list of lists) {
+    const name = plain(list.name);
+    if (!name) continue;
+    const inside = Math.min(name.length, wanted.length) > 2 && (name.includes(wanted) || wanted.includes(name)) ? 0.85 : 0;
+    const same = Math.max(inside, 1 - changes(name, wanted) / Math.max(name.length, wanted.length));
+    if (same > most) {
+      most = same;
+      best = list;
+    }
+  }
+  return best;
+}
+
+/** How many letters to add, remove or swap to get from one word to the other. */
+function changes(a: string, b: string) {
+  let row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i];
+    for (let k = 1; k <= b.length; k++) next.push(Math.min(row[k] + 1, next[k - 1] + 1, row[k - 1] + (a[i - 1] === b[k - 1] ? 0 : 1)));
+    row = next;
+  }
+  return row[b.length];
+}
+
 /** The command in one sentence, or null. */
 export function understand(text: string): Command | null {
   const heard = new Set(clean(text));
   const fits = (way: string) => way.split(' ').every((slot) => slot.split('|').some((word) => heard.has(word)));
+  // A playlist can be called anything, even "Stop running".
+  if (heard.has('playlist') || heard.has('playlists') || /\bplay list/i.test(text)) return 'playlist';
   return commands.find((c) => c.words.some(fits))?.id ?? null;
 }
 
@@ -54,4 +99,4 @@ export function understandAny(guesses: string[]): { command: Command; heard: str
 }
 
 /** Words worth listening for, given to the phone as a hint. */
-export const hints = commands.map((c) => c.say);
+export const hints = commands.map((c) => c.say.replace(/ “.*/, ''));

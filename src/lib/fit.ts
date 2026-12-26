@@ -8,7 +8,8 @@ export function likeness(drawing: Place[], route: Place[]) {
   if (drawing.length < 2 || route.length < 2) return 0;
   const [w, s, e, n] = boundsAround(drawing);
   const { x, y } = toMetres({ lat: s, lon: w }, { lat: n, lon: e });
-  const size = Math.sqrt(x * y);
+  // A thin drawing, like the letter I, isn't as small as its area.
+  const size = Math.max(Math.sqrt(x * y), Math.max(x, y) / 2);
   const away = (from: Place[], to: Place[]) => {
     const along = lengths(to);
     const places = spread(from, 80);

@@ -31,7 +31,10 @@ type Native = {
   openLockScreenPermission(): void;
   setHeadset(mode: HeadsetMode, alone: boolean): void;
   setMicrophoneReady(on: boolean): void;
-  beep(): void;
+  /** High when it starts listening, low when it stops */
+  beep(start: boolean): void;
+  /** A timer that also runs with the screen off. Milliseconds */
+  wait(ms: number): Promise<void>;
   addListener(name: 'onSteps', listener: (e: { total: number }) => void): { remove(): void };
   addListener(name: 'onHeadset', listener: (e: { button: HeadsetButton }) => void): { remove(): void };
   addListener(name: 'onScreenOff', listener: () => void): { remove(): void };

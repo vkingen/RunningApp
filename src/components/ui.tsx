@@ -1,11 +1,13 @@
 import { useState, type ReactNode } from 'react';
 import { Pressable, Switch, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Backdrop } from '../designs/Backdrop';
+import { buttonLook, choiceLook, raised, sectionLook } from '../designs/surfaces';
 import { isOn, setSetting, type Switch as Setting } from '../db';
 import { themed, useLook } from '../theme';
 
 export function Page({ background, children }: { background?: string; children: ReactNode }) {
-  const { colors } = useLook();
+  const { colors, design } = useLook();
   const insets = useSafeAreaInsets();
   return (
     <View
@@ -16,6 +18,7 @@ export function Page({ background, children }: { background?: string; children: 
         paddingBottom: insets.bottom + 16,
       }}
     >
+      {design === 'glass' && <Backdrop />}
       {children}
     </View>
   );
@@ -43,9 +46,9 @@ export function Button({
   accessibilityLabel,
 }: ButtonProps) {
   const styles = useStyles();
-  const { colors } = useLook();
-  const color = chosen ?? colors.accent;
-  const textColor = chosenText ?? colors.onAccent;
+  const look = useLook();
+  const color = chosen ?? look.colors.accent;
+  const dressed = kind === 'text' ? null : buttonLook(look, kind, big, color, chosenText ?? look.colors.onAccent);
   return (
     <Pressable
       accessibilityRole="button"
@@ -55,13 +58,12 @@ export function Button({
       style={({ pressed }) => [
         styles.button,
         big && styles.big,
-        kind === 'solid' && { backgroundColor: color },
-        kind === 'outline' && { borderWidth: 2, borderColor: color },
+        dressed?.box,
         kind === 'text' && styles.textButton,
         pressed && { opacity: 0.65 },
       ]}
     >
-      <Text style={[styles.label, big && styles.bigLabel, { color: kind === 'solid' ? textColor : color }]}>
+      <Text style={[styles.label, big && styles.bigLabel, { color: dressed ? dressed.text : color }]}>
         {label}
       </Text>
     </Pressable>
@@ -127,6 +129,8 @@ export function Toggle({ setting, label, about, onChange }: { setting: Setting; 
         }}
         trackColor={{ true: colors.accent, false: colors.line }}
         thumbColor={colors.field}
+        // The PC version has its own name for this.
+        {...{ activeThumbColor: colors.field }}
       />
     </View>
   );
@@ -139,7 +143,7 @@ export function Choices<T extends string>({ value, options, onChoose }: {
   onChoose: (id: T) => void;
 }) {
   const styles = useStyles();
-  const { colors } = useLook();
+  const look = useLook();
   return (
     <View style={styles.choices}>
       {options.map(({ id, name }) => (
@@ -148,9 +152,9 @@ export function Choices<T extends string>({ value, options, onChoose }: {
           accessibilityRole="button"
           accessibilityState={{ selected: id === value }}
           onPress={() => onChoose(id)}
-          style={({ pressed }) => [styles.choice, id === value && { backgroundColor: colors.accent, borderColor: colors.accent }, pressed && { opacity: 0.6 }]}
+          style={({ pressed }) => [styles.choice, choiceLook(look, id === value).box, pressed && { opacity: 0.6 }]}
         >
-          <Text style={[styles.choiceText, id === value && { color: colors.onAccent }]}>{name}</Text>
+          <Text style={[styles.choiceText, { color: choiceLook(look, id === value).text }]}>{name}</Text>
         </Pressable>
       ))}
     </View>
@@ -179,9 +183,11 @@ export function Stepper({ text, name, onChange }: { text: string; name: string; 
   );
 }
 
-const useStyles = themed(({ colors, fonts, radius }) => ({
-  title: { fontFamily: fonts.number, fontSize: 48 * fonts.scale, color: colors.accent },
-  section: { borderTopWidth: 1.5, borderColor: colors.line, paddingVertical: 20, gap: 12 },
+const useStyles = themed((look) => {
+  const { colors, fonts, radius, design } = look;
+  return {
+  title: { fontFamily: fonts.number, fontSize: 48 * fonts.scale, color: colors.accent, marginBottom: design === 'tiles' || design === 'glass' ? 12 : 0 },
+  section: sectionLook(look),
   sectionTitle: { fontFamily: fonts.textBold, fontSize: 20, color: colors.ink },
   button: { minHeight: 56, borderRadius: radius, paddingHorizontal: 24, alignItems: 'center', justifyContent: 'center' },
   big: { minHeight: 76, borderRadius: radius },
@@ -191,11 +197,12 @@ const useStyles = themed(({ colors, fonts, radius }) => ({
   toggle: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingVertical: 4 },
   toggleLabel: { fontFamily: fonts.textBold, fontSize: 17, color: colors.ink },
   toggleAbout: { fontFamily: fonts.text, fontSize: 16, lineHeight: 23, color: colors.soft },
-  choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  choices: { flexDirection: 'row', flexWrap: 'wrap', gap: design === 'soft' ? 12 : 8 },
   choice: { minHeight: 44, borderRadius: Math.min(radius, 22), borderWidth: 1.5, borderColor: colors.line, paddingHorizontal: 14, justifyContent: 'center' },
   choiceText: { fontFamily: fonts.textBold, fontSize: 16, color: colors.ink },
   stepper: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 16 },
-  step: { width: 48, height: 48, borderRadius: 24, borderWidth: 2, borderColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
+  step: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', ...(design === 'soft' ? raised(look) : { borderWidth: 2, borderColor: colors.accent }) },
   stepText: { fontFamily: fonts.textBold, fontSize: 24, lineHeight: 28, color: colors.accent },
   stepValue: { fontFamily: fonts.textBold, fontSize: 20, color: colors.ink, minWidth: 90, textAlign: 'center', fontVariant: ['tabular-nums'] },
-}));
+  };
+});

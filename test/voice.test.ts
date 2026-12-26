@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { commands, understand, understandAny } from '../src/lib/commands';
+import { closest, commands, playlistName, understand, understandAny } from '../src/lib/commands';
 import { cadenceNow, countSteps, formatSteps, lastDays, perDay, stepStreak, type StepSample } from '../src/lib/steps';
 
 it('understands every example it shows', () => {
@@ -14,8 +14,18 @@ it('understands other ways of saying things', () => {
     'pause the run': 'pauseRun', 'pause': 'pauseRun', 'pause the song': 'pauseMusic', 'stop': null, 'stop talking': 'talkOff',
     'take me home': 'goBack', 'where do I go now': 'nextTurn', "what's playing": 'whatSong', 'start running': 'startRun',
     'how many steps today': 'steps', 'the weather is nice': null, '': null,
+    'right year': 'earRight', 'both ears please': 'earBoth', 'stop listening now': 'stopListening', 'play my playlist Stop running': 'playlist',
   };
   for (const [text, id] of Object.entries(say)) expect([text, understand(text)]).toEqual([text, id]);
+});
+
+it('finds a playlist by name', () => {
+  const lists = ['Friday run', 'Løbetur', 'Slow'].map((name) => ({ name }));
+  expect(playlistName('Play the playlist Friday run please')).toBe('friday run');
+  expect(playlistName('playlist')).toBe('');
+  expect(closest('friday fun', lists)?.name).toBe('Friday run');
+  expect(closest('lobetur', lists)?.name).toBe('Løbetur');
+  expect(closest('banana', lists)).toBeNull();
 });
 
 it('uses a later guess when the first makes no sense', () => {

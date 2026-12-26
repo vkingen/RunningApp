@@ -171,8 +171,14 @@ class RunningPhoneModule : Module() {
     }
 
     /** A short tone, so you know a press was noticed without looking. */
-    Function("beep") {
-      beep()
+    Function("beep") { start: Boolean ->
+      beep(start)
+    }
+
+    /** A timer that keeps going with the screen off, when the app's own timers can stop. */
+    AsyncFunction("wait") { ms: Double, promise: Promise ->
+      main.postDelayed({ promise.resolve(null) }, ms.toLong())
+      Unit
     }
 
     // Voice
@@ -280,10 +286,10 @@ class RunningPhoneModule : Module() {
     }
   }
 
-  private fun beep() {
+  private fun beep(start: Boolean) {
     try {
       val tone = ToneGenerator(AudioManager.STREAM_MUSIC, 60)
-      tone.startTone(ToneGenerator.TONE_PROP_BEEP, 120)
+      tone.startTone(if (start) ToneGenerator.TONE_PROP_BEEP else ToneGenerator.TONE_PROP_BEEP2, if (start) 120 else 240)
       main.postDelayed({ tone.release() }, 400)
     } catch (e: RuntimeException) {
       // The phone is out of sound channels. A missing beep is no problem.

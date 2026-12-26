@@ -5,6 +5,8 @@ export type PlanMapProps = {
   centre: Place;
   /** The route that was found */
   line: Place[];
+  /** Show which way it goes */
+  arrows: boolean;
   /** The drawing it should follow */
   outline: Place[];
   pins: Place[];

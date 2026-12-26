@@ -38,6 +38,7 @@ const phone = {
   setHeadset: (mode: string, alone: boolean) => void (hands.own = alone ? mode : 'off'),
   setMicrophoneReady: (on: boolean) => void (hands.microphone = on),
   beep: () => void hands.beeps++,
+  wait: (ms: number) => new Promise<void>((r) => setTimeout(r, ms)),
   addListener: (name: string, l: (e: any) => void) => {
     if (name !== 'onSteps') {
       hands.listeners[name] = l;

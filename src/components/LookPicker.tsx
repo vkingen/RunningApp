@@ -1,14 +1,27 @@
 import { Pressable, Text, View } from 'react-native';
-import { looks, themed, useChooseLook, useLook } from '../theme';
+import { buttonLook } from '../designs/surfaces';
+import { looks, themed, useChooseLook, useLook, type Look } from '../theme';
 
 /** A small sample of every look, drawn in its own colours and numbers. */
 export function LookPicker() {
+  const styles = useStyles();
+  return (
+    <View style={{ gap: 14 }}>
+      <Text style={styles.name}>Designs</Text>
+      <Group list={looks.filter((l) => l.design !== 'classic')} />
+      <Text style={styles.name}>Simple looks</Text>
+      <Group list={looks.filter((l) => l.design === 'classic')} />
+    </View>
+  );
+}
+
+function Group({ list }: { list: Look[] }) {
   const styles = useStyles();
   const { colors, id: chosen } = useLook();
   const choose = useChooseLook();
   return (
     <View style={styles.grid}>
-      {looks.map((l) => (
+      {list.map((l) => (
         <Pressable
           key={l.id}
           accessibilityRole="radio"
@@ -22,7 +35,7 @@ export function LookPicker() {
               <Text style={{ fontFamily: l.fonts.number, fontSize: 46 * l.fonts.scale, lineHeight: 50, color: l.colors.ink }}>
                 5.24
               </Text>
-              <View style={[styles.stripe, { backgroundColor: l.colors.accent, borderRadius: l.radius }]} />
+              <View style={[styles.stripe, { borderRadius: l.radius }, buttonLook(l, 'solid', l.design !== 'classic', l.colors.accent, l.colors.onAccent).box, l.design === 'words' && { height: 0 }]} />
             </View>
           </View>
           <Text style={styles.name}>{l.name}</Text>
@@ -38,7 +51,7 @@ const useStyles = themed(({ colors, fonts }) => ({
   item: { width: '48%' },
   frame: { borderWidth: 2.5, borderRadius: 16, padding: 3 },
   sample: { height: 104, borderRadius: 11, borderWidth: 1, alignItems: 'center', justifyContent: 'center', gap: 8 },
-  stripe: { width: 64, height: 12 },
+  stripe: { width: 84, height: 20 },
   name: { fontFamily: fonts.textBold, fontSize: 17, color: colors.ink, marginTop: 6 },
   about: { fontFamily: fonts.text, fontSize: 14, lineHeight: 19, color: colors.soft },
 }));

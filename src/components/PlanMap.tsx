@@ -2,13 +2,14 @@ import { Camera, GeoJSONSource, Layer, Map, type CameraRef, type MapRef } from '
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { config } from '../config';
-import { boundsAround, toDots, toLine, type Bounds } from '../lib/geo';
+import { boundsAround, toArrows, toDots, toLine, type Bounds } from '../lib/geo';
 import type { PlanMapProps } from '../lib/planmap';
 import { themed, useLook } from '../theme';
+import { MapCredit } from './MapCredit';
 import { DrawLayer } from './DrawLayer';
 
 /** The map for planning: tap a place, move it around, or draw on it. */
-export function PlanMap({ centre, line, outline, pins, here, fit, drawing, onTap, onMove, onDraw }: PlanMapProps) {
+export function PlanMap({ centre, line, arrows, outline, pins, here, fit, drawing, onTap, onMove, onDraw }: PlanMapProps) {
   const styles = useStyles();
   const { colors, dark } = useLook();
   const map = useRef<MapRef>(null);
@@ -48,7 +49,7 @@ export function PlanMap({ centre, line, outline, pins, here, fit, drawing, onTap
         touchPitch={false}
         logo={false}
         compass={false}
-        attributionPosition={{ bottom: 8, right: 8 }}
+        attribution={false}
         onPress={(e) => onTap({ lon: e.nativeEvent.lngLat[0], lat: e.nativeEvent.lngLat[1] })}
         onRegionDidChange={(e) => {
           bounds.current = e.nativeEvent.bounds as Bounds;
@@ -68,6 +69,11 @@ export function PlanMap({ centre, line, outline, pins, here, fit, drawing, onTap
           <GeoJSONSource id="route" data={toLine(line)}>
             <Layer id="route-edge" type="line" layout={ROUND} paint={{ 'line-color': colors.bg, 'line-width': 8 }} />
             <Layer id="route-line" type="line" layout={ROUND} paint={{ 'line-color': colors.accent, 'line-width': 5 }} />
+          </GeoJSONSource>
+        )}
+        {line.length > 1 && arrows && (
+          <GeoJSONSource id="arrows" data={toArrows(line)}>
+            <Layer id="arrows-line" type="line" layout={ROUND} paint={{ 'line-color': colors.ink, 'line-width': 3.5 }} />
           </GeoJSONSource>
         )}
         {pins.length > 0 && (
@@ -90,6 +96,7 @@ export function PlanMap({ centre, line, outline, pins, here, fit, drawing, onTap
           </GeoJSONSource>
         )}
       </Map>
+      <MapCredit />
       {drawing && <DrawLayer bounds={() => bounds.current} onDraw={onDraw} />}
       {failed && (
         <View style={styles.failed} pointerEvents="none">

@@ -1,159 +1,38 @@
-import { Location, LocationAccuracy } from '../platform/location';
-import { useEffect, useState } from 'react';
-import { AppState, Pressable, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { MusicBar } from '../components/MusicControls';
 import { RouteMap } from '../components/RouteMap';
 import { Dial } from '../components/TrackOval';
 import { Button, Page, Stat } from '../components/ui';
-import { config } from '../config';
-import { averageSpeed, formatDistance, formatDuration, formatPace } from '../lib/format';
-import { kilometres, metres } from '../lib/navigator';
-import { dayOf, formatSteps } from '../lib/steps';
-import { listen, useListening } from '../listening';
-import { setTalking, useMusic } from '../music';
-import { clearRoute, goBackTo, useNavigation } from '../navigation';
-import { refreshSteps, useSteps } from '../steps';
-import {
-  cadence,
-  finishRun,
-  getRecorder,
-  pauseRun,
-  resumeRun,
-  startGps,
-  startRun,
-  stopGps,
-  useRecorder,
-  type RecorderState,
-} from '../recorder';
+import { designs } from '../designs';
+import { RunMap } from '../designs/RunMap';
 import { themed, useLook } from '../theme';
+import { useRun, type Run, type RunLinks } from '../useRun';
 
-type Props = {
-  onRuns: () => void;
-  onProgress: () => void;
-  onMusic: () => void;
-  onRoute: () => void;
-  onSteps: () => void;
-  onSettings: () => void;
-  onSetup: () => void;
-  onFinished: (runId: number) => void;
-};
-
-function gpsStatus({ lastPoint, lastPointAt }: RecorderState, now: number) {
-  if (!lastPoint || now - lastPointAt > 10_000) return 'Looking for GPS…';
-  const acc = lastPoint.acc ?? 999;
-  if (acc <= config.goodAccuracyM) return 'GPS ready';
-  return acc <= config.maxAccuracyM ? 'GPS is weak' : 'GPS is too weak to measure';
+/** The screen before and during a run, drawn by the look you chose in Settings. */
+export function RecordScreen(links: RunLinks) {
+  const run = useRun(links);
+  const { design } = useLook();
+  if (design === 'classic') return <Classic run={run} />;
+  if (!run.idle && run.showMap) return <RunMap run={run} />;
+  const { Ready, Running } = designs[design];
+  return run.idle ? <Ready run={run} /> : <Running run={run} />;
 }
 
-export function RecordScreen({ onRuns, onProgress, onMusic, onRoute, onSteps, onSettings, onSetup, onFinished }: Props) {
+function Classic({ run }: { run: Run }) {
   const styles = useStyles();
   const { colors } = useLook();
-  const recorder = useRecorder();
-  const { status, tracker, notice } = recorder;
-  const music = useMusic();
-  const { plan, guidance, searching } = useNavigation();
-  const voice = useListening();
-  const steps = useSteps();
-  const [finding, setFinding] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
-  const [now, setNow] = useState(Date.now());
-  const [allowed, setAllowed] = useState(true);
-  const [showMap, setShowMap] = useState(false);
-
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 500);
-    return () => clearInterval(timer);
-  }, []);
-
-  // Find satellites before the run starts, and look again after a visit to the phone's settings.
-  useEffect(() => {
-    const check = async () => {
-      const p = await Location.getForegroundPermissions();
-      const ok = p.granted && p.accuracy === LocationAccuracy.FULL;
-      setAllowed(ok);
-      if (ok) startGps();
-    };
-    check();
-    refreshSteps();
-    const sub = AppState.addEventListener('change', (s) => s === 'active' && check());
-    return () => sub.remove();
-  }, [status]);
-
-  // Leaving this screen without a run going: turn GPS off to save battery.
-  useEffect(
-    () => () => {
-      if (getRecorder().status === 'idle') stopGps();
-    },
-    [],
-  );
-
-  const paused = status === 'paused';
-  const idle = status === 'idle';
+  const { idle, paused, allowed, gps, headline, plan, direction, showMap, recorder, tracker, notice, spoken, song, stats } = run;
   // Paused swaps the colours, so one glance tells you the clock has stopped.
   const fg = paused ? colors.onAccent : colors.ink;
   const strong = paused ? colors.onAccent : colors.accent;
   const onStrong = paused ? colors.accent : colors.onAccent;
-  const time = tracker?.movingMs(now) ?? 0;
-  const distance = tracker?.distanceM ?? 0;
-  const gps = gpsStatus(recorder, now);
-  const autoPaused = status === 'recording' && !!tracker?.isAutoPaused(now);
-  const headline = !allowed
-    ? 'Location is off for this app'
-    : paused
-      ? 'Paused'
-      : idle || gps !== 'GPS ready'
-        ? gps
-        : autoPaused
-          ? 'Paused while you stand still'
-          : 'Recording';
-  const pace = paused || autoPaused ? '–:––' : formatPace(tracker?.currentSpeed(now) ?? null);
-
-  const perMinute = paused ? null : cadence(now);
-  const stepsToday = steps.status === 'on' ? (steps.days.get(dayOf(now)) ?? 0) : null;
-
-  const spokenText =
-    voice.status !== 'idle'
-      ? voice.heard || 'Listening… say “next song” or “how far”'
-      : voice.reply && now - voice.repliedAt < 6000
-        ? voice.reply
-        : problem;
-
-  const wayBack = async () => {
-    const start = tracker?.path[0];
-    if (!start || !recorder.lastPoint || finding) return;
-    setFinding(true);
-    setProblem(null);
-    try {
-      await goBackTo(recorder.lastPoint, start);
-    } catch (e) {
-      setProblem(e instanceof Error ? e.message : String(e));
-    } finally {
-      setFinding(false);
-    }
-  };
-
-  const direction =
-    !plan || !guidance || idle
-      ? null
-      : searching
-        ? { big: 'Finding a new way…', small: 'Keep going, or turn back to the line on the map' }
-        : guidance.state === 'toStart'
-          ? { big: 'Go to the start of the route', small: `${metres(guidance.offM)} away` }
-          : guidance.state === 'off'
-            ? { big: 'Off the route', small: `The route is ${metres(guidance.offM)} away. See the map.` }
-            : guidance.state === 'arrived'
-              ? { big: 'You’re there', small: plan.name }
-              : {
-                  big: guidance.next ? guidance.next.text.replace(/\.$/, '') : 'Follow the route to the end',
-                  small: `${guidance.next ? `In ${metres(guidance.next.inM)}. ` : ''}${metres(guidance.remainingM)} left`,
-                };
 
   return (
     <Page background={paused ? colors.accent : colors.bg}>
       {idle && (
-        <Pressable accessibilityRole="button" onPress={onSteps} hitSlop={8} style={styles.steps}>
+        <Pressable accessibilityRole="button" onPress={run.onSteps} hitSlop={8} style={styles.steps}>
           <Text style={[styles.small, { color: colors.soft }]}>
-            {stepsToday === null ? 'Count my steps' : `${formatSteps(stepsToday)} steps today`}
+            {run.steps.today === null ? 'Count my steps' : `${run.steps.today} steps today`}
           </Text>
         </Pressable>
       )}
@@ -167,7 +46,7 @@ export function RecordScreen({ onRuns, onProgress, onMusic, onRoute, onSteps, on
         <Pressable
           accessibilityRole="button"
           accessibilityHint="Shows the map"
-          onPress={() => setShowMap(true)}
+          onPress={run.toggleMap}
           style={[styles.direction, { borderColor: fg }]}
         >
           <Text accessibilityLiveRegion="polite" numberOfLines={2} style={[styles.directionBig, { color: fg }]}>
@@ -180,16 +59,16 @@ export function RecordScreen({ onRuns, onProgress, onMusic, onRoute, onSteps, on
       {!idle && showMap ? (
         <View style={styles.mapPage}>
           <View style={styles.row}>
-            <Stat value={formatDistance(distance)} label="km" color={fg} size={40} />
-            <Stat value={formatDuration(time)} label="Time" color={fg} size={40} />
-            <Stat value={pace} label="Pace /km" color={fg} size={40} />
+            <Stat value={run.distance} label="km" color={fg} size={40} />
+            <Stat value={run.time} label="Time" color={fg} size={40} />
+            <Stat value={stats[0].value} label="Pace /km" color={fg} size={40} />
           </View>
           <RouteMap path={tracker?.path ?? []} follow={recorder.lastPoint} plan={plan?.line} />
         </View>
       ) : (
         <View style={styles.middle}>
-          <Dial progress={(distance % 1000) / 1000} line={fg} highlight={strong}>
-            <Text style={[styles.distance, { color: fg }]}>{formatDistance(distance)}</Text>
+          <Dial progress={run.kmPart} line={fg} highlight={strong}>
+            <Text style={[styles.distance, { color: fg }]}>{run.distance}</Text>
             <Text style={[styles.unit, { color: fg }]}>km</Text>
           </Dial>
 
@@ -204,12 +83,12 @@ export function RecordScreen({ onRuns, onProgress, onMusic, onRoute, onSteps, on
           ) : (
             <View style={{ gap: direction ? 14 : 28 }}>
               <View style={styles.row}>
-                <Stat value={formatDuration(time)} label="Time" color={fg} size={direction ? 60 : 84} />
+                <Stat value={run.time} label="Time" color={fg} size={direction ? 60 : 84} />
               </View>
               <View style={styles.row}>
-                <Stat value={pace} label="Pace /km" color={fg} />
-                <Stat value={formatPace(averageSpeed(distance, time))} label="Average /km" color={fg} />
-                {perMinute !== null && <Stat value={String(perMinute)} label="Steps /min" color={fg} />}
+                {stats.map((s) => (
+                  <Stat key={s.label} value={s.value} label={s.label} color={fg} />
+                ))}
               </View>
             </View>
           )}
@@ -222,71 +101,68 @@ export function RecordScreen({ onRuns, onProgress, onMusic, onRoute, onSteps, on
         </Text>
       )}
 
-      {spokenText && (
+      {spoken && (
         <Text accessibilityLiveRegion="polite" style={styles.notice}>
-          {spokenText}
+          {spoken}
         </Text>
       )}
 
       <View style={styles.actions}>
-        <MusicBar color={fg} onOpen={onMusic} />
+        <MusicBar color={fg} onOpen={run.onMusic} />
         {!idle && (
           <View style={styles.links}>
-            <Button kind="text" label={showMap ? 'Show numbers' : 'Show map'} color={fg} onPress={() => setShowMap(!showMap)} />
-{music.queue.length ? (
-              <Button kind="text" label={music.talking ? 'Music up' : 'Talk'} color={fg} onPress={() => setTalking(!music.talking)} />
+            <Button kind="text" label={showMap ? 'Show numbers' : 'Show map'} color={fg} onPress={run.toggleMap} />
+            {song ? (
+              <Button kind="text" label={run.talking ? 'Music up' : 'Talk'} color={fg} onPress={run.talk} />
             ) : (
-              <Button kind="text" label="Music" color={fg} onPress={onMusic} />
+              <Button kind="text" label="Music" color={fg} onPress={run.onMusic} />
             )}
-            <Button kind="text" label={voice.status === 'listening' ? 'Cancel' : 'Voice'} color={fg} onPress={listen} />
+            <Button kind="text" label={run.listening ? 'Stop' : 'Voice'} color={fg} onPress={run.speak} />
           </View>
         )}
         {!idle && showMap && !plan && (tracker?.distanceM ?? 0) > 200 && (
-          <Button kind="text" label={finding ? 'Finding the way…' : 'Guide me back to the start'} color={fg} onPress={wayBack} />
+          <Button kind="text" label={run.finding ? 'Finding the way…' : 'Guide me back to the start'} color={fg} onPress={run.wayBack} />
         )}
-        {!idle && showMap && plan && <Button kind="text" label="Stop directions" color={fg} onPress={clearRoute} />}
+        {!idle && showMap && plan && <Button kind="text" label="Stop directions" color={fg} onPress={run.clearRoute} />}
         {idle && (
           <>
             {plan ? (
               <View style={styles.route}>
                 <View style={{ flex: 1 }}>
-                  <Text numberOfLines={1} style={styles.routeName}>{plan.name}</Text>
-                  <Text style={[styles.small, { color: colors.soft }]}>{kilometres(plan.lengthM)}, with directions</Text>
+                  <Text numberOfLines={1} style={styles.routeName}>{run.route!.name}</Text>
+                  <Text style={[styles.small, { color: colors.soft }]}>{run.route!.km}{plan.turns.length ? ', with directions' : ''}</Text>
                 </View>
-                <Button kind="text" label="Remove" onPress={clearRoute} />
+                <Button kind="text" label="Remove" onPress={run.clearRoute} />
               </View>
             ) : (
-              <Button kind="outline" label="Plan a route" onPress={onRoute} />
+              <Button kind="outline" label="Plan a route" onPress={run.onRoute} />
             )}
             <Button
               big
               label={allowed ? 'Start run' : 'Phone setup'}
               color={strong}
               textColor={onStrong}
-              onPress={allowed ? startRun : onSetup}
+              onPress={run.start}
             />
             <View style={styles.links}>
-              <Button kind="text" label="Runs" color={fg} onPress={onRuns} />
-              <Button kind="text" label="Progress" color={fg} onPress={onProgress} />
-              <Button kind="text" label="Music" color={fg} onPress={onMusic} />
-              <Button kind="text" label="Settings" color={fg} onPress={onSettings} />
+              <Button kind="text" label="Runs" color={fg} onPress={run.onRuns} />
+              <Button kind="text" label="Goals" color={fg} onPress={run.onGoals} />
+              <Button kind="text" label="Music" color={fg} onPress={run.onMusic} />
+              <Button kind="text" label="Settings" color={fg} onPress={run.onSettings} />
             </View>
           </>
         )}
-        {status === 'recording' && (
-          <Button big label="Pause" color={strong} textColor={onStrong} onPress={pauseRun} />
+        {!idle && !paused && (
+          <Button big label="Pause" color={strong} textColor={onStrong} onPress={run.pause} />
         )}
         {paused && (
           <>
-            <Button big label="Resume" color={strong} textColor={onStrong} onPress={resumeRun} />
+            <Button big label="Resume" color={strong} textColor={onStrong} onPress={run.resume} />
             <Button
               kind="outline"
               color={strong}
               label="Finish run"
-              onPress={() => {
-                const id = finishRun();
-                if (id !== null) onFinished(id);
-              }}
+              onPress={run.finish}
             />
           </>
         )}

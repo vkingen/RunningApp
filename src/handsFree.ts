@@ -80,7 +80,7 @@ function onPress(button: HeadsetButton) {
 
 /** A press without looking: a short tone says it was noticed. */
 export function press() {
-  if (getListening().status === 'idle') phone.beep();
+  if (getListening().status === 'idle') phone.beep(true);
   listen();
 }
 

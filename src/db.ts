@@ -3,6 +3,7 @@ import { config } from './config';
 import { fastest } from './lib/analysis';
 import { RunTracker } from './lib/tracker';
 import type { Plan } from './lib/plan';
+import type { RaceGoal } from './lib/training';
 import { countSteps, wasRecording, type StepSample } from './lib/steps';
 import type { Song } from './lib/songs';
 import type { GpsPoint, RunEvent } from './lib/types';
@@ -228,6 +229,13 @@ export function listRecords() {
     .filter((b): b is Best => b !== null);
 }
 
+/** Every fastest stretch of every run, for estimating how fit you are. */
+export function listEfforts() {
+  return db().getAllSync<{ distance: number; ms: number; startedAt: number }>(
+    'SELECT b.distance, b.ms, r.started_at AS startedAt FROM bests b JOIN runs r ON r.id = b.run_id',
+  );
+}
+
 // Settings
 
 export function getSetting(key: string) {
@@ -238,7 +246,7 @@ export function setSetting(key: string, value: string) {
   db().runSync('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)', key, value);
 }
 
-export type Switch = 'autoPause' | 'voice' | 'directions' | 'lit' | 'lockButton';
+export type Switch = 'autoPause' | 'voice' | 'directions' | 'lit' | 'lockButton' | 'keepListening';
 
 /** On unless you turned it off, except the ones that start off. */
 export function isOn(key: Switch) {
@@ -248,6 +256,18 @@ export function isOn(key: Switch) {
 
 export function weeklyGoalKm() {
   return Number(getSetting('weeklyGoalKm') ?? config.defaultWeeklyGoalKm);
+}
+
+export function weeklyGoalRuns() {
+  return Number(getSetting('weeklyGoalRuns') ?? config.defaultWeeklyRuns);
+}
+
+export function raceGoal(): RaceGoal | null {
+  return JSON.parse(getSetting('raceGoal') || 'null');
+}
+
+export function saveRaceGoal(goal: RaceGoal | null) {
+  setSetting('raceGoal', JSON.stringify(goal));
 }
 
 export function stepGoal() {
@@ -344,7 +364,7 @@ export function createBackup() {
     return JSON.stringify(run);
   });
   const extra = `"days":${JSON.stringify([...loadDays()])},"plans":${JSON.stringify(listPlans().map((p) => p.plan))},"playlists":${JSON.stringify(listPlaylists())}`;
-  return `{"app":"RunningApp","version":1,"weeklyGoalKm":${weeklyGoalKm()},${extra},"runs":[\n${runs.join(',\n')}\n]}`;
+  return `{"app":"RunningApp","version":1,"weeklyGoalKm":${weeklyGoalKm()},"weeklyGoalRuns":${weeklyGoalRuns()},"raceGoal":${JSON.stringify(raceGoal())},${extra},"runs":[\n${runs.join(',\n')}\n]}`;
 }
 
 function round(n: number | null, digits: number) {
@@ -353,7 +373,7 @@ function round(n: number | null, digits: number) {
 
 /** Adds the runs from a backup. Runs you already have are left alone. */
 export function restoreBackup(text: string) {
-  let backup: { app?: string; version?: number; weeklyGoalKm?: number; runs?: RunBackup[]; days?: [string, number][]; plans?: Plan[]; playlists?: Playlist[] };
+  let backup: { app?: string; version?: number; weeklyGoalKm?: number; weeklyGoalRuns?: number; raceGoal?: RaceGoal | null; runs?: RunBackup[]; days?: [string, number][]; plans?: Plan[]; playlists?: Playlist[] };
   try {
     backup = JSON.parse(text);
   } catch {
@@ -392,6 +412,8 @@ export function restoreBackup(text: string) {
     if (backup.weeklyGoalKm && getSetting('weeklyGoalKm') === null) {
       setSetting('weeklyGoalKm', String(backup.weeklyGoalKm));
     }
+    if (backup.weeklyGoalRuns && getSetting('weeklyGoalRuns') === null) setSetting('weeklyGoalRuns', String(backup.weeklyGoalRuns));
+    if (backup.raceGoal && !raceGoal()) saveRaceGoal(backup.raceGoal);
   });
   added.forEach(calculateRun);
   if (backup.days) saveDays(new Map(backup.days));

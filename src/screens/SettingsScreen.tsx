@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { Linking, ScrollView, Text, View } from 'react-native';
 import { LookPicker } from '../components/LookPicker';
 import { Button, Choices, Page, Section, Title, Toggle } from '../components/ui';
 import { version } from '../../package.json';
@@ -65,7 +65,7 @@ export function SettingsScreen({ onBack, onSetup, onVoice }: Props) {
             onPress={() => speak('2 kilometres. Time, 11 minutes 4 seconds. Last kilometre, 5 minutes 31 seconds.')}
           />
           <Toggle setting="directions" label="Spoken directions" about="Says each turn when you follow a route." />
-          <Toggle setting="lit" label="Prefer lit streets" about="Routes choose streets with lights where they can." />
+          <Toggle setting="lit" label="Stay on streets" about="Routes avoid paths through parks and along water, which are often unlit." />
           <Button kind="outline" label="Voice commands and buttons" onPress={onVoice} />
         </Section>
 
@@ -98,6 +98,14 @@ export function SettingsScreen({ onBack, onSetup, onVoice }: Props) {
               {message}
             </Text>
           )}
+        </Section>
+
+        <Section title="The map">
+          <Text style={styles.body}>
+            The map and the streets come from OpenFreeMap, © OpenMapTiles, with data from © OpenStreetMap contributors.
+          </Text>
+          <Button kind="outline" label="About OpenStreetMap" onPress={() => Linking.openURL('https://www.openstreetmap.org/copyright')} />
+          <Button kind="text" label="About OpenMapTiles" onPress={() => Linking.openURL('https://openmaptiles.org/')} />
         </Section>
 
         <Section title="Phone">

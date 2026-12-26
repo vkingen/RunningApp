@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, Text, View, type ViewStyle } from 'react-native';
 import { Button, Page, Stat } from '../components/ui';
+import { pressedIn, raised } from '../designs/surfaces';
 import { openApp, press } from '../handsFree';
 import { averageSpeed, formatDistance, formatDuration, formatPace } from '../lib/format';
 import { metres } from '../lib/navigator';
@@ -12,7 +13,8 @@ import { themed, useLook } from '../theme';
 /** What you see when you wake the locked phone during a run: one button you can hit without looking. */
 export function ArmScreen() {
   const styles = useStyles();
-  const { colors } = useLook();
+  const look = useLook();
+  const { colors, design, extra } = look;
   const { tracker, status } = useRecorder();
   const { guidance } = useNavigation();
   const { status: ears, heard, reply, repliedAt } = useListening();
@@ -31,6 +33,16 @@ export function ArmScreen() {
     : reply && now - repliedAt < 8000
       ? reply
       : (turn ?? (status === 'paused' ? 'The run is paused' : 'Press, wait for the tone, then speak'));
+
+  // The button in the style of the design you chose
+  const [face, ink]: [ViewStyle, string] =
+    design === 'soft'
+      ? [listening ? pressedIn(look) : raised(look), colors.accent]
+      : design === 'outline'
+        ? [{ borderWidth: listening ? 6 : 2.5, borderColor: colors.accent }, colors.accent]
+        : design === 'tiles' || design === 'bands'
+          ? [{ backgroundColor: listening ? colors.accent : extra.a, borderRadius: design === 'tiles' ? 40 : 0 }, listening ? colors.onAccent : colors.ink]
+          : [{ backgroundColor: listening ? colors.ink : colors.accent }, listening ? colors.bg : colors.onAccent];
 
   return (
     <Page>
@@ -51,11 +63,11 @@ export function ArmScreen() {
           hitSlop={40}
           style={({ pressed }) => [
             styles.button,
-            { backgroundColor: listening ? colors.ink : colors.accent },
+            face,
             pressed && { opacity: 0.7 },
           ]}
         >
-          <Text style={[styles.label, { color: listening ? colors.bg : colors.onAccent }]}>
+          <Text style={[styles.label, { color: ink }]}>
             {ears === 'listening' ? 'Listening' : ears === 'thinking' ? 'One moment' : 'Speak'}
           </Text>
         </Pressable>

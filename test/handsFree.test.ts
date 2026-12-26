@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { T0 } from './simulate';
 
-vi.mock('../src/library', () => ({ loadLibrary: async () => [] }));
+vi.mock('../src/library', () => ({ getLibrary: () => null, loadLibrary: async () => ['A', 'B', 'C'].map((t) => ({ uri: t, title: t, artist: null, duration: 200, folder: '', file: t })) }));
 
 async function openApp() {
   vi.resetModules();
@@ -15,7 +15,7 @@ async function openApp() {
   await vi.runAllTimersAsync();
   return { hands, spoken, ears, say, players, free, recorder, music };
 }
-const song = (title: string) => ({ uri: title, title, artist: null, duration: 0, folder: '' }) as any;
+const song = (title: string) => ({ uri: title, title, artist: null, duration: 0, folder: '', file: title }) as any;
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -61,6 +61,8 @@ it('listens after the chosen button only, and obeys', async () => {
   say('next song');
   await vi.advanceTimersByTimeAsync(0);
   expect(player.index).toBe(1);
+  // It keeps listening for more, so the music stays low for a moment.
+  await vi.advanceTimersByTimeAsync(9000);
   expect(player.volume).toBe(1);
 });
 
@@ -79,4 +81,58 @@ it('shows the big button after locking, until you unlock', async () => {
   hands.listeners.onScreenOff({});
   recorder.finishRun();
   expect(armed()).toBe(false);
+});
+
+it('goes on listening until eight quiet seconds, or until told to stop', async () => {
+  const { ears, say, free, recorder, music, players } = await openApp();
+  const { finishSpeaking } = await import('expo' as any);
+  const { getListening } = await import('../src/listening');
+  await free.chooseHeadset('previous');
+  await recorder.startRun();
+  await music.playSongs([song('A'), song('B'), song('C')]);
+  const player = players[players.length - 1];
+  free.press();
+  await vi.advanceTimersByTimeAsync(0);
+  say('next song');
+  await vi.advanceTimersByTimeAsync(500);
+  expect(ears.listening).toBe(true);
+  expect(player.volume).toBeLessThan(1);
+  say('left ear');
+  await vi.advanceTimersByTimeAsync(500);
+  expect(player.ear).toBe('left');
+  // Talking to someone else changes nothing, and doesn't give it more time.
+  await vi.advanceTimersByTimeAsync(3000);
+  say('nice weather today');
+  await vi.advanceTimersByTimeAsync(500);
+  expect(getListening().status).toBe('listening');
+  await vi.advanceTimersByTimeAsync(5500);
+  expect(getListening().status).toBe('idle');
+  expect(ears.listening).toBe(false);
+  expect(player.volume).toBe(1);
+
+  // A spoken answer comes first, then the eight seconds begin.
+  free.press();
+  await vi.advanceTimersByTimeAsync(0);
+  say('how far');
+  await vi.advanceTimersByTimeAsync(9000);
+  expect(ears.listening).toBe(false);
+  await finishSpeaking();
+  await vi.advanceTimersByTimeAsync(500);
+  expect(ears.listening).toBe(true);
+  say('stop listening');
+  await vi.advanceTimersByTimeAsync(0);
+  expect(getListening().status).toBe('idle');
+});
+
+it('plays a playlist by a name that is only roughly right', async () => {
+  const { say, free, recorder, players } = await openApp();
+  const db = await import('../src/db');
+  db.createPlaylist('Løbetur', [song('A')]);
+  db.createPlaylist('Friday run', [song('B'), song('C')]);
+  await recorder.startRun();
+  free.press();
+  await vi.advanceTimersByTimeAsync(0);
+  say('playlist friday fun');
+  await vi.advanceTimersByTimeAsync(100);
+  expect(players[players.length - 1].sources.map((s: any) => s.uri)).toEqual(['B', 'C']);
 });

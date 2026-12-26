@@ -122,3 +122,26 @@ export function toDots(places: Place[]): GeoJSON.GeoJSON {
   if (!places.length) return EMPTY;
   return { type: 'Feature', properties: {}, geometry: { type: 'MultiPoint', coordinates: places.map((p) => [p.lon, p.lat]) } };
 }
+
+/** Small arrow heads along a route, so you can see which way round it goes. */
+export function toArrows(line: Place[]): GeoJSON.GeoJSON {
+  if (line.length < 2) return EMPTY;
+  const along = lengths(line);
+  const total = along[along.length - 1];
+  const [w, s, e, n] = boundsAround(line);
+  const size = distance({ lat: s, lon: w }, { lat: n, lon: e }) / 45;
+  const count = Math.max(2, Math.min(12, Math.round(total / 600)));
+  const arrows: [number, number][][] = [];
+  for (let i = 0; i < count; i++) {
+    const m = (total * (i + 0.5)) / count;
+    const tip = placeAt(line, along, m);
+    const back = toMetres(placeAt(line, along, Math.max(0, m - size)), tip);
+    const angle = Math.atan2(back.y, back.x);
+    const wing = (turn: number): [number, number] => {
+      const p = fromMetres(tip, -size * Math.cos(angle + turn), -size * Math.sin(angle + turn));
+      return [p.lon, p.lat];
+    };
+    arrows.push([wing(0.6), [tip.lon, tip.lat], wing(-0.6)]);
+  }
+  return { type: 'Feature', properties: {}, geometry: { type: 'MultiLineString', coordinates: arrows } };
+}
