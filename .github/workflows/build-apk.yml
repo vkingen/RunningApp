@@ -3,7 +3,7 @@ name: Build APK
 on:
   push:
     branches: [main]
-    paths-ignore: ['**.md']
+    paths-ignore: ["**.md"]
   workflow_dispatch:
 
 permissions:
@@ -55,8 +55,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           VERSION=$(node -p "require('./package.json').version")
-          cp android/app/build/outputs/apk/release/app-release.apk "RunningApp-$VERSION-build$BUILD_NUMBER.apk"
-          gh release create "v$VERSION-build$BUILD_NUMBER" RunningApp-*.apk \
+          cp android/app/build/outputs/apk/release/app-release.apk "Sanderling-$VERSION-build$BUILD_NUMBER.apk"
+          gh release create "v$VERSION-build$BUILD_NUMBER" Sanderling-*.apk \
             --target "$GITHUB_SHA" \
-            --title "RunningApp $VERSION (build $BUILD_NUMBER)" \
+            --title "Sanderling $VERSION (build $BUILD_NUMBER)" \
             --notes "Open this page on your phone and tap the .apk file to install."
