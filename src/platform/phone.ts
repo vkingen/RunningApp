@@ -29,6 +29,7 @@ type Native = {
   /** Shows Android's own question, and gives back the ones that are gone. */
   deleteSongs(uris: string[]): Promise<string[]>;
   setOverLockScreen(on: boolean): void;
+  watchScreen(on: boolean): void;
   unlock(): Promise<boolean>;
   openLockScreenPermission(): void;
   /** `alone`: no music is loaded, so our own module has to catch the buttons. */
@@ -40,6 +41,8 @@ type Native = {
   wait(ms: number): Promise<void>;
   addListener(name: 'onSteps', listener: (e: { total: number }) => void): { remove(): void };
   addListener(name: 'onHeadset', listener: (e: HeadsetPress) => void): { remove(): void };
+  /** Not when a phone call wakes it */
+  addListener(name: 'onScreenOn', listener: () => void): { remove(): void };
   addListener(name: 'onScreenOff', listener: () => void): { remove(): void };
 };
 

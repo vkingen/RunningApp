@@ -93,7 +93,7 @@ export function PlaylistScreen({ id, onBack, onAdd }: Props) {
                 onPress={() => {
                   setAside(item, id);
                   setList(getPlaylist(id));
-                  setMessage(`Removed ${item.title}. It’s kept under Music, Playlists, Removed songs.`);
+                  setMessage(`Removed ${item.title}. It’s kept under Music, Removed songs.`);
                 }}
               />
             </Row>

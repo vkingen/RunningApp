@@ -19,7 +19,7 @@ import android.os.PowerManager
 import android.view.KeyEvent
 
 /**
- * Keeps the microphone available while the screen is off, so a headphone button can start a voice command.
+ * Keeps the microphone available while the screen is off, so a button can start a voice command.
  * It doesn't listen or record by itself; Android only asks that the app shows a notification for it.
  */
 class ListenService : Service() {
@@ -72,7 +72,7 @@ class ListenService : Service() {
     return builder
       .setSmallIcon(android.R.drawable.ic_btn_speak_now)
       .setContentTitle("Voice commands are ready")
-      .setContentText("Press your headphone button, then speak")
+      .setContentText("Press your button, then speak")
       .setContentIntent(open)
       .setOngoing(true)
       .build()

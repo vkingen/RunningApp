@@ -1,6 +1,6 @@
 # Sanderling
 
-A GPS running app for Android. Records runs with the screen locked, shows them on a map with splits and pace, and keeps track of totals, goals and records. It plays the music files on your phone, and turns them down when the voice speaks. It has goals and shows how your training goes. It plans loops, trips and drawings on the map, gives spoken directions, counts your steps and listens to voice commands, started from the screen, a big button over the lock screen or your headphones. Runs are stored only on the phone.
+A GPS running app for Android. Records runs with the screen locked, shows them on a map with splits and pace, and keeps track of totals, goals and records. It plays the music files on your phone, and turns them down when the voice speaks. It has goals and shows how your training goes. It plans loops, trips and drawings on the map, gives spoken directions, counts your steps and listens to voice commands, started from the screen, a big button over the lock screen, the power button or your headphones. Runs are stored only on the phone.
 
 The map comes from OpenFreeMap (© OpenMapTiles, data from OpenStreetMap), so viewing it needs internet and sends the map area to them.
 

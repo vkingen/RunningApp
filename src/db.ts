@@ -246,12 +246,12 @@ export function setSetting(key: string, value: string) {
   db().runSync('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)', key, value);
 }
 
-export type Switch = 'autoPause' | 'voice' | 'directions' | 'lit' | 'lockButton' | 'keepListening';
+export type Switch = 'autoPause' | 'voice' | 'directions' | 'lit' | 'lockButton' | 'powerButton' | 'keepListening';
 
 /** On unless you turned it off, except the ones that start off. */
 export function isOn(key: Switch) {
   const value = getSetting(key);
-  return value === null ? key !== 'lit' : value !== '0';
+  return value === null ? key !== 'lit' && key !== 'powerButton' : value !== '0';
 }
 
 export function weeklyGoalKm() {

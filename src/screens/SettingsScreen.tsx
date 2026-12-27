@@ -1,18 +1,18 @@
 import { useState } from 'react';
 import { Linking, ScrollView, Text, View } from 'react-native';
-import { LookPicker } from '../components/LookPicker';
 import { Button, Choices, Page, Section, Stepper, Title, Toggle } from '../components/ui';
 import { version } from '../../package.json';
 import { getSetting } from '../db';
 import { pickAndRestore, shareBackup } from '../files';
 import { formatDate } from '../lib/format';
 import { quietMusic, setEar, setQuietMusic, useMusic, type Ear } from '../music';
-import { themed } from '../theme';
+import { themed, useLook } from '../theme';
 import { speak } from '../voice';
 
-type Props = { onBack: () => void; onSetup: () => void; onVoice: () => void };
+type Props = { onBack: () => void; onSetup: () => void; onVoice: () => void; onLook: () => void };
 
-export function SettingsScreen({ onBack, onSetup, onVoice }: Props) {
+export function SettingsScreen({ onBack, onSetup, onVoice, onLook }: Props) {
+  const look = useLook();
   const styles = useStyles();
   useMusic();
   const ear = (getSetting('ear') ?? 'both') as Ear;
@@ -53,10 +53,6 @@ export function SettingsScreen({ onBack, onSetup, onVoice }: Props) {
     <Page>
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20 }}>
         <Title>Settings</Title>
-        <Section title="Look">
-          <LookPicker />
-        </Section>
-
         <Section title="While running">
           <Toggle setting="autoPause" label="Auto-pause" about="Stops the clock while you stand still. Applies from your next run." />
           <Toggle setting="voice" label="Voice each kilometre" about="Says your time and pace after every kilometre." />
@@ -96,6 +92,11 @@ export function SettingsScreen({ onBack, onSetup, onVoice }: Props) {
             }}
           />
           <Text style={styles.body}>Lower makes it easier for the phone to understand you.</Text>
+        </Section>
+
+        <Section title="Look">
+          <Button kind="outline" label="Change the look" onPress={onLook} />
+          <Text style={styles.body}>Now: {look.name}</Text>
         </Section>
 
         <Section title="Backup">

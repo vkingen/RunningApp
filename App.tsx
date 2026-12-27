@@ -26,6 +26,7 @@ import { prepareStorage, storageReady } from './src/platform/sqlite';
 import { startHandsFree, useHandsFree } from './src/handsFree';
 import { initRecorder, useRecorder } from './src/recorder';
 import { GoalsScreen } from './src/screens/GoalsScreen';
+import { LookScreen } from './src/screens/LookScreen';
 import { MusicScreen } from './src/screens/MusicScreen';
 import { AddMusicScreen, PlaylistScreen } from './src/screens/PlaylistScreen';
 import { ArmScreen } from './src/screens/ArmScreen';
@@ -42,7 +43,7 @@ import { MapScreen, SummaryScreen } from './src/screens/SummaryScreen';
 import { LookProvider, useLook } from './src/theme';
 
 type Screen =
-  | { name: 'record' | 'setup' | 'settings' | 'progress' | 'runs' | 'music' | 'route' | 'steps' | 'voice' | 'goals' | 'removed' }
+  | { name: 'record' | 'setup' | 'settings' | 'progress' | 'runs' | 'music' | 'route' | 'steps' | 'voice' | 'goals' | 'removed' | 'look' }
   | { name: 'summary' | 'map'; runId: number }
   | { name: 'playlist' | 'addMusic'; id: number };
 
@@ -132,7 +133,7 @@ function Screens() {
         )}
         {screen.name === 'setup' && <SetupScreen onDone={back} />}
         {screen.name === 'settings' && (
-          <SettingsScreen onBack={back} onSetup={() => open({ name: 'setup' })} onVoice={() => open({ name: 'voice' })} />
+          <SettingsScreen onBack={back} onSetup={() => open({ name: 'setup' })} onVoice={() => open({ name: 'voice' })} onLook={() => open({ name: 'look' })} />
         )}
         {screen.name === 'route' && <RouteScreen onBack={back} />}
         {screen.name === 'steps' && <StepsScreen onBack={back} />}
@@ -141,6 +142,7 @@ function Screens() {
         )}
         {screen.name === 'voice' && <VoiceScreen onBack={back} />}
         {screen.name === 'music' && <MusicScreen onBack={back} onPlaylist={(id) => open({ name: 'playlist', id })} onRemoved={() => open({ name: 'removed' })} />}
+        {screen.name === 'look' && <LookScreen onBack={back} />}
         {screen.name === 'removed' && <RemovedScreen onBack={back} />}
         {screen.name === 'playlist' && (
           <PlaylistScreen id={screen.id} onBack={back} onAdd={() => open({ name: 'addMusic', id: screen.id })} />

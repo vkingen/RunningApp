@@ -2,7 +2,7 @@ import { useState, type CSSProperties, type ReactNode } from 'react';
 import { addExampleRuns } from './exampleRuns.web';
 import { getMusic, nextSong, previousSong, togglePlay } from '../music';
 import type { HeadsetButton } from '../lib/gestures';
-import { lockPhone, pressHeadset } from './phone.web';
+import { lockPhone, pressHeadset, wakePhone } from './phone.web';
 import { setSimulator, useSimulator } from './simulator.web';
 import { clearStorage } from './sqlite.web';
 
@@ -11,8 +11,7 @@ export function Frame({ children }: { children: ReactNode }) {
   const sim = useSimulator();
   const [note, setNote] = useState('');
   const [handsNote, setHandsNote] = useState('');
-  const [key, setKey] = useState<HeadsetButton>('playPause');
-  const headphones = async (times: number, hold = false) => {
+  const headphones = async (key: HeadsetButton, times = 1, hold = false) => {
     for (let i = 0; i < times; i++) {
       if (i) await new Promise((r) => setTimeout(r, 200));
       if (pressHeadset(key, hold)) {
@@ -64,11 +63,22 @@ export function Frame({ children }: { children: ReactNode }) {
         >
           Lock the phone
         </button>
-        <Choice title="Headphone button" value={key} options={[['playPause', 'Play/pause'], ['next', 'Next'], ['previous', 'Previous']]} onChoose={setKey} />
-        <button style={button(false)} onClick={() => headphones(1)}>Press once</button>
-        <button style={button(false)} onClick={() => headphones(2)}>Twice</button>
-        <button style={button(false)} onClick={() => headphones(3)}>Three times</button>
-        <button style={button(false)} onClick={() => headphones(1, true)}>Hold</button>
+        <button
+          style={button(false)}
+          onClick={() => {
+            wakePhone();
+            setHandsNote('The screen came on. With the power button setting on, it now listens.');
+          }}
+        >
+          Wake with the power button
+        </button>
+        <p style={small}>Headphones</p>
+        <button style={button(false)} onClick={() => headphones('playPause')}>Play/pause</button>
+        <button style={button(false)} onClick={() => headphones('playPause', 2)}>Twice</button>
+        <button style={button(false)} onClick={() => headphones('playPause', 3)}>Three times</button>
+        <button style={button(false)} onClick={() => headphones('playPause', 1, true)}>Hold</button>
+        <button style={button(false)} onClick={() => headphones('next')}>Hold volume up (next)</button>
+        <button style={button(false)} onClick={() => headphones('previous')}>Hold volume down (previous)</button>
         <p style={small}>{handsNote}</p>
         <h2 style={heading}>Saved runs</h2>
         <button

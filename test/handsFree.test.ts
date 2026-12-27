@@ -141,14 +141,14 @@ it('plays a playlist by a name that is only roughly right', async () => {
 it('listens with the screen off, and keeps the music going softly', async () => {
   const { hands, ears, free, recorder, music, players } = await openApp();
   const { finishSpeaking } = await import('expo' as any);
-  await free.chooseHeadset({ 'next.twice': 'speak' });
+  await free.chooseHeadset({ 'playPause.twice': 'speak' });
   await recorder.startRun();
   await music.playSongs([song('A'), song('B')]);
   music.setQuietMusic(0.4);
   ears.screenOff = true;
-  hands.listeners.headsetPress({ button: 'next', hold: false });
+  hands.listeners.headsetPress({ button: 'playPause', hold: false });
   await vi.advanceTimersByTimeAsync(200);
-  hands.listeners.headsetPress({ button: 'next', hold: false });
+  hands.listeners.headsetPress({ button: 'playPause', hold: false });
   await vi.advanceTimersByTimeAsync(0);
   expect(ears.listening).toBe(true);
   expect(hands.listening).toBe(true);
@@ -174,4 +174,53 @@ it('keeps the press you chose in 0.8, and gives it one job', async () => {
   await free.chooseHeadset({ 'next.once': 'next' });
   // Nothing special left, so Android handles the buttons itself again.
   expect(hands).toMatchObject({ own: false, music: false, microphone: false });
+});
+
+it('keeps one press for voice and two for play/pause apart, also when the second is slow', async () => {
+  const { hands, ears, free, recorder, music, players } = await openApp();
+  await free.chooseHeadset({ 'playPause.once': 'speak', 'playPause.twice': 'playPause' });
+  await recorder.startRun();
+  await music.playSongs([song('A'), song('B')]);
+  const player = players[players.length - 1];
+  const click = async (then: number) => {
+    hands.listeners.headsetPress({ button: 'playPause', hold: false });
+    await vi.advanceTimersByTimeAsync(then);
+  };
+  await click(600);
+  expect(ears.listening).toBe(false);
+  await click(0);
+  expect(player.playing).toBe(false);
+  expect(ears.listening).toBe(false);
+
+  await vi.advanceTimersByTimeAsync(5000);
+  await click(1100);
+  expect(ears.listening).toBe(true);
+  await click(0);
+  expect(ears.listening).toBe(false);
+  expect(player.playing).toBe(true);
+  expect(player.volume).toBe(1);
+
+  await vi.advanceTimersByTimeAsync(5000);
+  await click(800);
+  expect(ears.listening).toBe(true);
+  expect(player.playing).toBe(true);
+});
+
+it('listens when the power button wakes the phone during a run, if you turned that on', async () => {
+  const { hands, ears, free, recorder } = await openApp();
+  const { setSetting } = await import('../src/db');
+  await recorder.startRun();
+  expect(hands).toMatchObject({ watching: true, microphone: false });
+  hands.listeners.onScreenOn({});
+  await vi.advanceTimersByTimeAsync(0);
+  expect(ears.listening).toBe(false);
+  setSetting('powerButton', '1');
+  await free.choosePower(true);
+  expect(hands.microphone).toBe(true);
+  hands.listeners.onScreenOff({});
+  hands.listeners.onScreenOn({});
+  await vi.advanceTimersByTimeAsync(0);
+  expect(ears.listening).toBe(true);
+  recorder.finishRun();
+  expect(hands).toMatchObject({ watching: false, microphone: false });
 });

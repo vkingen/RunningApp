@@ -6,12 +6,19 @@ export type HeadsetPress = { button: HeadsetButton; hold: boolean };
 let overLock = false;
 let caught = false;
 let onHeadset: (e: HeadsetPress) => void = () => {};
+let watching = false;
 let onScreenOff = () => {};
+let onScreenOn = () => {};
 
 /** False when a real phone would only show its normal lock screen. */
 export function lockPhone() {
-  if (overLock) onScreenOff();
+  if (watching) onScreenOff();
   return overLock;
+}
+
+/** The power button, on a phone that was asleep. */
+export function wakePhone() {
+  if (watching) onScreenOn();
 }
 
 /** False when the button would control the music instead. */
@@ -60,15 +67,17 @@ export const phone = {
     }),
   stopSpeaking: () => window.speechSynthesis.cancel(),
   setOverLockScreen: (on: boolean) => void (overLock = on),
+  watchScreen: (on: boolean) => void (watching = on),
   unlock: async () => true,
   openLockScreenPermission: () => window.alert('On a Xiaomi phone, this opens the app’s permissions.'),
   setHeadset: (on: boolean, _alone: boolean) => void (caught = on),
   setMicrophoneReady: (_on: boolean) => {},
   beep,
   wait: (ms: number) => new Promise<void>((r) => setTimeout(r, ms)),
-  addListener(name: 'onSteps' | 'onHeadset' | 'onScreenOff', listener: (e: any) => void) {
+  addListener(name: 'onSteps' | 'onHeadset' | 'onScreenOff' | 'onScreenOn', listener: (e: any) => void) {
     if (name === 'onHeadset') onHeadset = listener;
     if (name === 'onScreenOff') onScreenOff = () => listener({});
+    if (name === 'onScreenOn') onScreenOn = () => listener({});
     if (name !== 'onSteps') return { remove: () => {} };
     onStep((total) => listener({ total }));
     return { remove: () => onStep(null) };
