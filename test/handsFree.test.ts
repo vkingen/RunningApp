@@ -206,21 +206,11 @@ it('keeps one press for voice and two for play/pause apart, also when the second
   expect(player.playing).toBe(true);
 });
 
-it('listens when the power button wakes the phone during a run, if you turned that on', async () => {
+it('can use an extra headphone button for voice', async () => {
   const { hands, ears, free, recorder } = await openApp();
-  const { setSetting } = await import('../src/db');
+  await free.chooseHeadset({ 'other.once': 'speak' });
   await recorder.startRun();
-  expect(hands).toMatchObject({ watching: true, microphone: false });
-  hands.listeners.onScreenOn({});
-  await vi.advanceTimersByTimeAsync(0);
-  expect(ears.listening).toBe(false);
-  setSetting('powerButton', '1');
-  await free.choosePower(true);
-  expect(hands.microphone).toBe(true);
-  hands.listeners.onScreenOff({});
-  hands.listeners.onScreenOn({});
+  hands.listeners.onHeadset({ button: 'other', hold: false });
   await vi.advanceTimersByTimeAsync(0);
   expect(ears.listening).toBe(true);
-  recorder.finishRun();
-  expect(hands).toMatchObject({ watching: false, microphone: false });
 });

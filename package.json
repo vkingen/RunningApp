@@ -1,6 +1,6 @@
 {
   "name": "sanderling",
-  "version": "0.9.3",
+  "version": "0.9.4",
   "main": "index.ts",
   "dependencies": {
     "@expo-google-fonts/barlow": "^0.4.1",

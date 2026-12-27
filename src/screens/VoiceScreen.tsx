@@ -2,8 +2,7 @@ import { useEffect, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { HeadsetControls } from '../components/HeadsetControls';
 import { Button, Page, Section, Title, Toggle } from '../components/ui';
-import { isOn } from '../db';
-import { choosePower, setTesting, sync } from '../handsFree';
+import { setTesting, sync } from '../handsFree';
 import { commands } from '../lib/commands';
 import { downloadSpeech, listen, speechSupport, useListening } from '../listening';
 import { phone } from '../platform/phone';
@@ -23,7 +22,6 @@ export function VoiceScreen({ onBack }: { onBack: () => void }) {
     setTesting(true);
     return () => setTesting(false);
   }, []);
-  const [allowed, setAllowed] = useState(true);
   const known = commands.find((c) => c.id === command);
 
   return (
@@ -54,20 +52,6 @@ export function VoiceScreen({ onBack }: { onBack: () => void }) {
             lock and wake the phone here to try it.
           </Text>
           <Button kind="outline" label="Open permissions" onPress={() => phone.openLockScreenPermission()} />
-        </Section>
-
-        <Section title="Power button">
-          <Toggle
-            setting="powerButton"
-            label="Listen when the screen comes on"
-            about="During a run, wake the phone with the power button and speak after the tone. Pressing it to turn the screen off does nothing."
-            onChange={() => choosePower(isOn('powerButton')).then(setAllowed)}
-          />
-          {!allowed && <Text style={styles.body}>The app isn’t allowed to use the microphone. Turn it on in the app’s settings.</Text>}
-          <Text style={styles.body}>
-            Android doesn’t tell apps about the button itself, only that the screen came on. So turn off “Raise to wake”, “Double
-            tap to wake” and waking for notifications in the phone’s settings, or those start it too.
-          </Text>
         </Section>
 
         <Section title="Headphones">

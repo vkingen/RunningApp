@@ -60,7 +60,7 @@ class RunningPhoneModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("RunningPhone")
 
-    Events("onSteps", "onHeadset", "onScreenOff", "onScreenOn")
+    Events("onSteps", "onHeadset", "onScreenOff")
 
     // Steps
 
@@ -161,12 +161,6 @@ class RunningPhoneModule : Module() {
       setOverLockScreen(on)
     }
 
-    /** Tells the app when the screen goes off and on. Android has no way to hear the power button itself. */
-    Function("watchScreen") { on: Boolean ->
-      main.post { watchScreen(on) }
-      Unit
-    }
-
     /** Asks for the fingerprint or code when the phone is locked. False when that was cancelled. */
     AsyncFunction("unlock") { promise: Promise ->
       main.post { unlock(promise) }
@@ -260,26 +254,15 @@ class RunningPhoneModule : Module() {
         activity.runOnUiThread { activity.setShowWhenLocked(on) }
       }
     }
-  }
-
-  private fun watchScreen(on: Boolean) {
     if (!on) {
       stopScreenWatch()
     } else if (screenWatch == null) {
       val watch = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-          if (intent.action == Intent.ACTION_SCREEN_OFF) {
-            sendEvent("onScreenOff", Bundle())
-            return
-          }
-          // A phone call wakes the screen too.
-          val sound = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-          if (sound.mode == AudioManager.MODE_NORMAL) sendEvent("onScreenOn", Bundle())
+          sendEvent("onScreenOff", Bundle())
         }
       }
-      val filter = IntentFilter(Intent.ACTION_SCREEN_OFF)
-      filter.addAction(Intent.ACTION_SCREEN_ON)
-      context.registerReceiver(watch, filter)
+      context.registerReceiver(watch, IntentFilter(Intent.ACTION_SCREEN_OFF))
       screenWatch = watch
     }
   }

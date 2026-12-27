@@ -8,8 +8,8 @@ import { audio, phone } from './platform/phone';
 import { getRecorder, onRecorderChange } from './recorder';
 
 /**
- * Controls you can use without looking: a big button over the lock screen, the power button, and the
- * buttons on your headphones. What each headphone press does is one table (see lib/gestures.ts), chosen on the Voice page.
+ * Controls you can use without looking: a big button over the lock screen, and the buttons on your
+ * headphones. What each headphone press does is one table (see lib/gestures.ts), chosen on the Voice page.
  */
 type HandsFree = {
   /** The phone was locked, so the big button is showing. */
@@ -48,9 +48,7 @@ export function startHandsFree() {
   // With music loaded the music player gets the buttons, otherwise our own module does.
   audio.addListener('headsetPress', (e) => read(e.button, e.hold));
   phone.addListener('onHeadset', (e) => read(e.button, e.hold));
-  phone.addListener('onScreenOff', () => isOn('lockButton') && set({ armed: true }));
-  // Apps can't hear the power button, but they can hear that the screen came on.
-  phone.addListener('onScreenOn', () => isOn('powerButton') && getListening().status === 'idle' && press());
+  phone.addListener('onScreenOff', () => set({ armed: true }));
   onMusicChange(() => sync());
   onRecorderChange(() => sync());
   // Android only hands out the microphone while the app is open, so try again whenever it comes back.
@@ -68,13 +66,11 @@ export function sync(again = false) {
   const over = active && isOn('lockButton');
   // Unless you changed something, Android's own handling is fine. Without music only speech is left to do.
   const headset = testing || (alone ? active && speech : !isNormal(state.headset));
-  const power = active && isOn('powerButton');
-  const microphone = active && (speech || power);
-  const next = [over, headset, alone, microphone, power].join();
+  const microphone = active && speech;
+  const next = [over, headset, alone, microphone].join();
   if (next === applied && !(again && microphone)) return;
   applied = next;
   phone.setOverLockScreen(over);
-  phone.watchScreen(over || power);
   audio.setHeadset(headset && !alone);
   phone.setHeadset(headset, alone);
   phone.setMicrophoneReady(microphone);
@@ -105,7 +101,7 @@ function act(action: HeadsetAction, button: HeadsetButton) {
   if (action === 'speak') {
     // Android only lets the app hear you during a run or while it's open. Otherwise the button just does its usual thing.
     if (testing || running() || AppState.currentState === 'active') press();
-    else act(button, button);
+    else if (button !== 'other') act(button, button);
   }
   if (!getMusic().queue.length) return;
   if (action === 'playPause') togglePlay();
@@ -133,13 +129,6 @@ export async function chooseHeadset(change: Partial<HeadsetMap>) {
   setSetting('headsetMap', JSON.stringify(headset));
   set({ headset });
   const allowed = !uses(headset, 'speak') || (await allowListening());
-  sync(true);
-  return allowed;
-}
-
-/** Returns false when the microphone isn't allowed. */
-export async function choosePower(on: boolean) {
-  const allowed = !on || (await allowListening());
   sync(true);
   return allowed;
 }

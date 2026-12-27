@@ -184,10 +184,10 @@ index 0000000..7784304
 +}
 diff --git a/node_modules/expo-audio/android/src/main/java/expo/modules/audio/HeadsetButtons.kt b/node_modules/expo-audio/android/src/main/java/expo/modules/audio/HeadsetButtons.kt
 new file mode 100644
-index 0000000..196ddbc
+index 0000000..c6e4926
 --- /dev/null
 +++ b/node_modules/expo-audio/android/src/main/java/expo/modules/audio/HeadsetButtons.kt
-@@ -0,0 +1,44 @@
+@@ -0,0 +1,46 @@
 +package expo.modules.audio
 +
 +import android.content.Intent
@@ -222,6 +222,8 @@ index 0000000..196ddbc
 +      // Many headphones send these two while you hold next or previous.
 +      KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> "next"
 +      KeyEvent.KEYCODE_MEDIA_PREVIOUS, KeyEvent.KEYCODE_MEDIA_REWIND -> "previous"
++      // The only others that Android passes on. Some headphones use them for an extra button.
++      KeyEvent.KEYCODE_MEDIA_STOP, KeyEvent.KEYCODE_MEDIA_RECORD -> "other"
 +      else -> return false
 +    }
 +    val winding = key.keyCode == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD || key.keyCode == KeyEvent.KEYCODE_MEDIA_REWIND

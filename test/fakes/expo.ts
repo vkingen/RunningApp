@@ -11,7 +11,7 @@ export const steps = { listener: null as null | ((e: { total: number }) => void)
 
 /** The lock screen and headphone buttons */
 export const hands = {
-  overLock: false, watching: false, unlocks: true, own: false, music: false, listening: false, deletable: true, microphone: false, beeps: 0,
+  overLock: false, unlocks: true, own: false, music: false, listening: false, deletable: true, microphone: false, beeps: 0,
   listeners: {} as Record<string, (e: any) => void>,
 };
 const audio = {
@@ -35,7 +35,6 @@ const phone = {
   },
   stopSpeaking: () => {},
   setOverLockScreen: (on: boolean) => void (hands.overLock = on),
-  watchScreen: (on: boolean) => void (hands.watching = on),
   unlock: async () => hands.unlocks,
   setHeadset: (on: boolean, alone: boolean) => void (hands.own = on && alone),
   deleteSongs: async (uris: string[]) => (hands.deletable ? uris : []),

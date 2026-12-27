@@ -1,9 +1,10 @@
 /** What you can do with a headphone button, and what the app can do in return. */
-export type HeadsetButton = 'playPause' | 'next' | 'previous';
+/** `other` is any extra button, for headphones where it sends something. */
+export type HeadsetButton = 'playPause' | 'next' | 'previous' | 'other';
 export type Gesture = 'once' | 'twice' | 'three' | 'hold';
 export type HeadsetAction = 'none' | 'speak' | 'playPause' | 'next' | 'previous' | 'talk';
 /** "Next" and "previous" arrive as one signal, whatever you did to send it, so only play/pause can have several. */
-export type Slot = `playPause.${Gesture}` | 'next.once' | 'previous.once';
+export type Slot = `playPause.${Gesture}` | 'next.once' | 'previous.once' | 'other.once';
 
 /**
  * One action per press. Speech is an action like any other, so a press can never both control the music and
@@ -18,6 +19,7 @@ export const slots: { id: Slot; name: string }[] = [
   { id: 'playPause.hold', name: 'Hold' },
   { id: 'next.once', name: 'Next' },
   { id: 'previous.once', name: 'Previous' },
+  { id: 'other.once', name: 'Another button' },
 ];
 export const actions: { id: HeadsetAction; name: string }[] = [
   { id: 'none', name: 'Nothing' },
@@ -35,6 +37,7 @@ export const normal: HeadsetMap = {
   'playPause.hold': 'none',
   'next.once': 'next',
   'previous.once': 'previous',
+  'other.once': 'none',
 };
 
 export const isNormal = (map: HeadsetMap) => (Object.keys(normal) as Slot[]).every((s) => map[s] === normal[s]);

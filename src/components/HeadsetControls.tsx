@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { chooseHeadset, pressGap, setPressGap, useHandsFree } from '../handsFree';
-import { actions, isNormal, normal, slots, uses, type HeadsetMap, type Slot } from '../lib/gestures';
+import { actions, isNormal, normal, slots, type HeadsetMap, type Slot } from '../lib/gestures';
 import { themed } from '../theme';
 import { Button, Choices, Stepper } from './ui';
 
@@ -38,10 +38,6 @@ export function HeadsetControls() {
     <View style={{ gap: 12 }}>
       <Text style={styles.body}>Use your headphones now. The line that lights up is what the app received. Tap a line to change what it does.</Text>
 
-      {!uses(headset, 'speak') && (
-        <Button label="Press twice for voice" onPress={() => choose({ 'playPause.twice': 'speak' })} />
-      )}
-
       <Text style={styles.head}>Play/pause button</Text>
       <View>{slots.slice(0, 4).map(row)}</View>
       <Text style={styles.body}>
@@ -69,10 +65,17 @@ export function HeadsetControls() {
       )}
 
       <Text style={styles.head}>Changing songs</Text>
-      <View>{slots.slice(4).map(row)}</View>
+      <View>{slots.slice(4, 6).map(row)}</View>
       <Text style={styles.body}>
         Do this the way your headphones do it: a button of its own, holding volume up or down, or tapping twice. The app only
         hears “next” or “previous”.
+      </Text>
+
+      <Text style={styles.head}>Other buttons</Text>
+      <View>{slots.slice(6).map(row)}</View>
+      <Text style={styles.body}>
+        Try the power button too, with a short press. On many headphones it’s the same as play/pause, so that line lights up. If
+        nothing lights up, the headphones keep that button to themselves, and no app can use it.
       </Text>
 
       {!allowed && <Text style={styles.name}>The app isn’t allowed to use the microphone. Turn it on in the app’s settings.</Text>}

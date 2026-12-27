@@ -19,7 +19,7 @@ import android.os.PowerManager
 import android.view.KeyEvent
 
 /**
- * Keeps the microphone available while the screen is off, so a button can start a voice command.
+ * Keeps the microphone available while the screen is off, so a headphone button can start a voice command.
  * It doesn't listen or record by itself; Android only asks that the app shows a notification for it.
  */
 class ListenService : Service() {
@@ -72,7 +72,7 @@ class ListenService : Service() {
     return builder
       .setSmallIcon(android.R.drawable.ic_btn_speak_now)
       .setContentTitle("Voice commands are ready")
-      .setContentText("Press your button, then speak")
+      .setContentText("Press your headphone button, then speak")
       .setContentIntent(open)
       .setOngoing(true)
       .build()
@@ -135,6 +135,8 @@ class HeadsetSession(context: Context, private val onPress: (String, Boolean) ->
       // Many headphones send these two while you hold next or previous.
       KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> "next"
       KeyEvent.KEYCODE_MEDIA_PREVIOUS, KeyEvent.KEYCODE_MEDIA_REWIND -> "previous"
+      // The only others that Android passes on. Some headphones use them for an extra button.
+      KeyEvent.KEYCODE_MEDIA_STOP, KeyEvent.KEYCODE_MEDIA_RECORD -> "other"
       else -> return false
     }
     val winding = key.keyCode == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD || key.keyCode == KeyEvent.KEYCODE_MEDIA_REWIND
