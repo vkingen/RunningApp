@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { config } from './config';
 import { getSetting, isOn, setSetting } from './db';
+import { lengths, nearest, type Place } from './lib/geo';
 import { Navigator, type Guidance } from './lib/navigator';
 import type { Plan } from './lib/plan';
 import type { GpsPoint } from './lib/types';
@@ -9,9 +10,9 @@ import { routeTo } from './routing';
 import { speak } from './voice';
 
 /** The route being followed. It survives the app being closed, like the run itself. */
-export type NavigationState = { plan: Plan | null; guidance: Guidance | null; searching: boolean };
+export type NavigationState = { plan: Plan | null; guidance: Guidance | null; searching: boolean; stopped: { plan: Plan; along: number } | null };
 
-let state: NavigationState = { plan: null, guidance: null, searching: false };
+let state: NavigationState = { plan: null, guidance: null, searching: false, stopped: null };
 let navigator: Navigator | null = null;
 let savedAt = 0;
 let nextTry = 0;
@@ -29,17 +30,34 @@ export const useNavigation = () =>
     return () => listeners.delete(l);
   }, getNavigation, getNavigation);
 
-function use(plan: Plan | null, along = 0) {
+/** `sameWay`: the pretend runner on the PC stays where it is. */
+function use(plan: Plan | null, along = 0, sameWay = false) {
   navigator = plan && new Navigator(plan, along);
   savedAt = along;
   setSetting('route', plan ? JSON.stringify(plan) : '');
   setSetting('routeAlong', String(along));
-  followRoute(plan?.line ?? null);
-  set({ plan, guidance: navigator?.guidance ?? null, searching: false });
+  if (!sameWay) followRoute(plan?.line ?? null);
+  set({ plan, guidance: navigator?.guidance ?? null, searching: false, stopped: null });
 }
 
 export const chooseRoute = (plan: Plan) => use(plan);
 export const clearRoute = () => use(null);
+
+/** Quiet, and off the map, but not forgotten. */
+export function stopDirections() {
+  const { plan, guidance } = state;
+  if (!plan) return;
+  use(null, 0, true);
+  set({ stopped: { plan, along: guidance?.along ?? 0 } });
+}
+
+/** Goes on with the route from where you are now, or from where you stopped it if you're somewhere else. */
+export function resumeDirections(here: Place | null) {
+  if (!state.stopped) return;
+  const { plan, along } = state.stopped;
+  const now = here && nearest(plan.line, lengths(plan.line), here, Math.max(0, along - 20), Infinity);
+  use(plan, now && now.off <= config.onRouteM ? now.along : along, true);
+}
 
 /** Begin again from the start of the chosen route, for a new run. */
 export const restartRoute = () => use(state.plan);

@@ -174,11 +174,11 @@ class RunningPhoneModule : Module() {
     // Headphones
 
     /**
-     * Sends headphone presses to the app. `alone` means no music is loaded, so this module has to catch
+     * Sends one headphone button to the app: its name, "any", or "" for none. `alone` means no music is loaded, so this module has to catch
      * the buttons itself; otherwise the music player does.
      */
-    Function("setHeadset") { on: Boolean, alone: Boolean ->
-      main.post { setHeadset(on, alone) }
+    Function("setHeadset") { wanted: String, alone: Boolean ->
+      main.post { setHeadset(wanted, alone) }
       Unit
     }
 
@@ -304,18 +304,16 @@ class RunningPhoneModule : Module() {
     }
   }
 
-  private fun setHeadset(on: Boolean, alone: Boolean) {
-    if (!on || !alone) {
+  private fun setHeadset(wanted: String, alone: Boolean) {
+    if (wanted.isEmpty() || !alone) {
       headset?.release()
       headset = null
       return
     }
-    val session = headset ?: HeadsetSession(context) { button, hold ->
-      sendEvent("onHeadset", Bundle().apply {
-        putString("button", button)
-        putBoolean("hold", hold)
-      })
+    val session = headset ?: HeadsetSession(context) { button ->
+      sendEvent("onHeadset", Bundle().apply { putString("button", button) })
     }.also { headset = it }
+    session.wanted = wanted
     session.start()
   }
 

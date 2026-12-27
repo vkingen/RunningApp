@@ -37,6 +37,7 @@ import { RouteScreen } from './src/screens/RouteScreen';
 import { RunsScreen } from './src/screens/RunsScreen';
 import { SettingsScreen } from './src/screens/SettingsScreen';
 import { SetupScreen } from './src/screens/SetupScreen';
+import { ShareScreen } from './src/screens/ShareScreen';
 import { StepsScreen } from './src/screens/StepsScreen';
 import { VoiceScreen } from './src/screens/VoiceScreen';
 import { MapScreen, SummaryScreen } from './src/screens/SummaryScreen';
@@ -44,7 +45,7 @@ import { LookProvider, useLook } from './src/theme';
 
 type Screen =
   | { name: 'record' | 'setup' | 'settings' | 'progress' | 'runs' | 'music' | 'route' | 'steps' | 'voice' | 'goals' | 'removed' | 'look' }
-  | { name: 'summary' | 'map'; runId: number }
+  | { name: 'summary' | 'map' | 'share'; runId: number }
   | { name: 'playlist' | 'addMusic'; id: number };
 
 export default function App() {
@@ -142,6 +143,7 @@ function Screens() {
         )}
         {screen.name === 'voice' && <VoiceScreen onBack={back} />}
         {screen.name === 'music' && <MusicScreen onBack={back} onPlaylist={(id) => open({ name: 'playlist', id })} onRemoved={() => open({ name: 'removed' })} />}
+        {screen.name === 'share' && <ShareScreen runId={screen.runId} onBack={back} />}
         {screen.name === 'look' && <LookScreen onBack={back} />}
         {screen.name === 'removed' && <RemovedScreen onBack={back} />}
         {screen.name === 'playlist' && (
@@ -156,6 +158,7 @@ function Screens() {
             onClose={back}
             onSetup={() => open({ name: 'setup' })}
             onRunAgain={() => setStack([{ name: 'record' }])}
+            onShare={() => open({ name: 'share', runId: screen.runId })}
             onMap={() => open({ name: 'map', runId: screen.runId })}
           />
         )}

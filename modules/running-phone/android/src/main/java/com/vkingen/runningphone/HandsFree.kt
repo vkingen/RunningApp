@@ -14,7 +14,9 @@ import android.media.AudioTrack
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.os.PowerManager
 import android.view.KeyEvent
 
@@ -91,20 +93,16 @@ class ListenService : Service() {
  * Receives headphone buttons while no music is loaded. Android sends them to the app that last made sound,
  * so this plays a moment of silence and says that it is playing.
  */
-class HeadsetSession(context: Context, private val onPress: (String, Boolean) -> Unit) {
+class HeadsetSession(context: Context, private val onPress: (String) -> Unit) {
+  /** "any", or the name of the one button we want */
+  @Volatile
+  var wanted: String = "any"
+  private val main = Handler(Looper.getMainLooper())
   private val session = MediaSession(context, "RunningAppHeadset").apply {
     setCallback(object : MediaSession.Callback() {
       override fun onMediaButtonEvent(intent: Intent): Boolean = handle(intent) || super.onMediaButtonEvent(intent)
     })
-    setPlaybackState(
-      PlaybackState.Builder()
-        .setActions(
-          PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or
-            PlaybackState.ACTION_SKIP_TO_NEXT or PlaybackState.ACTION_SKIP_TO_PREVIOUS
-        )
-        .setState(PlaybackState.STATE_PLAYING, 0, 1f)
-        .build()
-    )
+    setPlaybackState(state(PlaybackState.STATE_PLAYING))
   }
 
   fun start() {
@@ -132,20 +130,39 @@ class HeadsetSession(context: Context, private val onPress: (String, Boolean) ->
       KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
       KeyEvent.KEYCODE_MEDIA_PLAY,
       KeyEvent.KEYCODE_MEDIA_PAUSE -> "playPause"
-      // Many headphones send these two while you hold next or previous.
+      // Some headphones send these two while you hold for next or previous.
       KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> "next"
       KeyEvent.KEYCODE_MEDIA_PREVIOUS, KeyEvent.KEYCODE_MEDIA_REWIND -> "previous"
-      // The only others that Android passes on. Some headphones use them for an extra button.
+      // The only others that Android passes on.
       KeyEvent.KEYCODE_MEDIA_STOP, KeyEvent.KEYCODE_MEDIA_RECORD -> "other"
       else -> return false
     }
-    val winding = key.keyCode == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD || key.keyCode == KeyEvent.KEYCODE_MEDIA_REWIND
-    if (key.action == KeyEvent.ACTION_DOWN) {
-      // Android repeats a key that stays down. The first repeat means it is being held.
-      if (key.repeatCount == 0) onPress(button, winding) else if (key.repeatCount == 1 && !winding) onPress(button, true)
+    if (wanted != "any" && wanted != button) return false
+    if (key.action == KeyEvent.ACTION_DOWN && key.repeatCount == 0) {
+      onPress(button)
+      if (button == "playPause") inStep()
     }
     return true
   }
+
+  /**
+   * Headphones keep their own idea of whether music plays, and send "play" or "pause" to match. After our
+   * button they think it stopped. Saying so, and then that it plays again, keeps them in step. Otherwise only
+   * every second press comes through.
+   */
+  private fun inStep() {
+    session.setPlaybackState(state(PlaybackState.STATE_PAUSED))
+    main.postDelayed({ if (session.isActive) session.setPlaybackState(state(PlaybackState.STATE_PLAYING)) }, 250)
+  }
+
+  private fun state(now: Int): PlaybackState =
+    PlaybackState.Builder()
+      .setActions(
+        PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or
+          PlaybackState.ACTION_SKIP_TO_NEXT or PlaybackState.ACTION_SKIP_TO_PREVIOUS
+      )
+      .setState(now, 0, 1f)
+      .build()
 
   private fun playSilence() {
     val rate = 8000

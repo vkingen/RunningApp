@@ -197,6 +197,27 @@ it('counts steps during a run, leaves out pauses, and keeps them in a backup', a
   expect(fresh.db.listPlaylists().map((p) => [p.name, p.songs.length])).toEqual([['Fast', 1]]);
 });
 
+it('goes on with the directions from where you are after stopping them', async () => {
+  const app = await openApp();
+  const nav = await import('../src/navigation');
+  const line = points.filter((_, i) => i % 20 === 0).map(({ lat, lon }) => ({ lat, lon }));
+  nav.chooseRoute({ name: 'There', kind: 'run', line, lengthM: 2700, turns: [] });
+  await app.recorder.startRun();
+  play(app.phone, points.slice(0, 200));
+  const before = nav.getNavigation().guidance!.along;
+  nav.stopDirections();
+  expect(nav.getNavigation()).toMatchObject({ plan: null, guidance: null });
+  play(app.phone, points.slice(200, 500));
+  nav.resumeDirections(app.recorder.getRecorder().lastPoint);
+  expect(nav.getNavigation().stopped).toBeNull();
+  expect(nav.getNavigation().guidance!.along).toBeGreaterThan(before + 500);
+  play(app.phone, points.slice(500, 520));
+  expect(nav.getNavigation().guidance!.state).toBe('on');
+  nav.stopDirections();
+  app.recorder.finishRun();
+  expect(nav.getNavigation().stopped).toBeNull();
+});
+
 it('gives directions along a route, finds a new way, and goes on after the app was closed', async () => {
   const first = await openApp();
   const { spoken } = await import('expo' as any);

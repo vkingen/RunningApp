@@ -7,18 +7,17 @@ import { Button, Page, Section, Stat } from '../components/ui';
 import { config } from '../config';
 import { SummaryTop } from '../designs/SummaryTop';
 import { deleteRun, describeRun, getRun, listRecords, replay } from '../db';
-import { shareGpx } from '../files';
 import { paceSeries, splits } from '../lib/analysis';
 import { averageSpeed, defaultName, formatDate, formatDistance, formatDuration, formatPace, recordName } from '../lib/format';
 import { lengths } from '../lib/geo';
 import { formatSteps } from '../lib/steps';
 import { chooseRoute } from '../navigation';
-import { confirmDelete, showError } from '../platform/files';
+import { confirmDelete } from '../platform/files';
 import { themed, useLook } from '../theme';
 
-type Props = { runId: number; onClose: () => void; onSetup: () => void; onMap: () => void; onRunAgain: () => void };
+type Props = { runId: number; onClose: () => void; onSetup: () => void; onMap: () => void; onShare: () => void; onRunAgain: () => void };
 
-export function SummaryScreen({ runId, onClose, onSetup, onMap, onRunAgain }: Props) {
+export function SummaryScreen({ runId, onClose, onSetup, onMap, onShare, onRunAgain }: Props) {
   const styles = useStyles();
   const { colors, design } = useLook();
   const [run] = useState(() => getRun(runId));
@@ -39,7 +38,6 @@ export function SummaryScreen({ runId, onClose, onSetup, onMap, onRunAgain }: Pr
     setNotes(t);
     describeRun(run.id, n, t);
   };
-  const share = () => shareGpx(run).catch((e) => showError('Couldn’t share the run', String(e?.message ?? e)));
   const runAgain = () => {
     const line = path.map(({ lat, lon }) => ({ lat, lon }));
     chooseRoute({ name: name || defaultName(run.startedAt), kind: 'run', line, lengthM: lengths(line)[line.length - 1], turns: [] });
@@ -134,12 +132,16 @@ export function SummaryScreen({ runId, onClose, onSetup, onMap, onRunAgain }: Pr
 
           <Section title="This run">
             {path.length > 10 && <Button kind="outline" label="Run this route again" onPress={runAgain} />}
-            <Button kind="outline" label="Share as GPX file" onPress={share} />
             <Button kind="text" label="Delete run" color={colors.danger} onPress={askDelete} />
           </Section>
         </ScrollView>
-        <View style={{ paddingHorizontal: 20, paddingTop: 12 }}>
-          <Button label="Done" onPress={onClose} />
+        <View style={{ paddingHorizontal: 20, paddingTop: 12, flexDirection: 'row', gap: 10 }}>
+          <View style={{ flex: 1 }}>
+            <Button kind="outline" label="Share run" onPress={onShare} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Button label="Done" onPress={onClose} />
+          </View>
         </View>
       </KeyboardAvoidingView>
     </Page>

@@ -22,6 +22,9 @@ export function speakKilometre(tracker: RunTracker, km: number) {
 const PAN = { both: 0, left: -1, right: 1 };
 let speaking = 0;
 
+/** Cuts it off, and anything waiting to be said. */
+export const stopSpeaking = () => phone.stopSpeaking();
+
 /** Says it in the ear chosen in Settings, after anything already being said. */
 export async function speak(text: string) {
   speaking++;

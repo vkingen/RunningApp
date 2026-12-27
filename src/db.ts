@@ -246,7 +246,7 @@ export function setSetting(key: string, value: string) {
   db().runSync('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)', key, value);
 }
 
-export type Switch = 'autoPause' | 'voice' | 'directions' | 'lit' | 'lockButton' | 'keepListening';
+export type Switch = 'autoPause' | 'voice' | 'directions' | 'lit' | 'lockButton' | 'keepListening' | 'hideEnds';
 
 /** On unless you turned it off, except the ones that start off. */
 export function isOn(key: Switch) {

@@ -6,16 +6,15 @@ import { Banner, Big, choices, Icon, mainAction, places, Small, smallActions, Ta
 const row: ViewStyle = { flexDirection: 'row', alignItems: 'center' };
 const centre: ViewStyle = { alignItems: 'center', justifyContent: 'center' };
 
-/** The strip at the bottom. One item can be lit. */
-function Bar({ items, lit }: { items: { label: string; icon: IconName; onPress: () => void }[]; lit?: string }) {
+/** The strip at the bottom. */
+function Bar({ items }: { items: { label: string; icon: IconName; onPress: () => void }[] }) {
   const { colors, extra } = useLook();
   return (
     <View style={[row, { backgroundColor: extra.a, borderRadius: 22, borderWidth: 1, borderColor: extra.b, height: 78 }]}>
       {items.map((i) => (
-        <Tap key={i.label} label={i.label} onPress={i.onPress} style={[centre, { flex: 1, height: 76, gap: 3, borderRadius: 20 }, i.label === lit && { backgroundColor: extra.b }]}>
-          {i.label === lit && <View style={{ position: 'absolute', top: 0, width: 30, height: 3, borderRadius: 2, backgroundColor: colors.accent }} />}
-          <Icon name={i.icon} size={25} color={i.label === lit ? colors.accent : colors.ink} />
-          <Small size={14} color={i.label === lit ? colors.accent : colors.soft}>{i.label}</Small>
+        <Tap key={i.label} label={i.label} onPress={i.onPress} style={[centre, { flex: 1, height: 76, gap: 3, borderRadius: 20 }]}>
+          <Icon name={i.icon} size={25} color={colors.ink} />
+          <Small size={14} color={colors.soft}>{i.label}</Small>
         </Tap>
       ))}
     </View>
@@ -112,7 +111,7 @@ export function Running({ run }: RunView) {
             </Tap>
           )}
         </View>
-        <Bar items={smallActions(run)} lit={run.talking ? 'Music up' : undefined} />
+        <Bar items={smallActions(run)} />
       </View>
     </Page>
   );

@@ -7,7 +7,7 @@ import { pickAndRestore, shareBackup } from '../files';
 import { formatDate } from '../lib/format';
 import { quietMusic, setEar, setQuietMusic, useMusic, type Ear } from '../music';
 import { themed, useLook } from '../theme';
-import { speak } from '../voice';
+import { speak, stopSpeaking } from '../voice';
 
 type Props = { onBack: () => void; onSetup: () => void; onVoice: () => void; onLook: () => void };
 
@@ -18,6 +18,13 @@ export function SettingsScreen({ onBack, onSetup, onVoice, onLook }: Props) {
   const ear = (getSetting('ear') ?? 'both') as Ear;
   const [quiet, setQuiet] = useState(quietMusic);
   const [message, setMessage] = useState<string | null>(null);
+  const [trying, setTrying] = useState(false);
+  const tryVoice = async () => {
+    if (trying) return stopSpeaking();
+    setTrying(true);
+    await speak('2 kilometres. Time, 11 minutes 4 seconds. Last kilometre, 5 minutes 31 seconds.');
+    setTrying(false);
+  };
   const [busy, setBusy] = useState(false);
   const [lastBackup, setLastBackup] = useState(() => getSetting('lastBackup'));
 
@@ -58,12 +65,12 @@ export function SettingsScreen({ onBack, onSetup, onVoice, onLook }: Props) {
           <Toggle setting="voice" label="Voice each kilometre" about="Says your time and pace after every kilometre." />
           <Button
             kind="outline"
-            label="Try the voice"
-            onPress={() => speak('2 kilometres. Time, 11 minutes 4 seconds. Last kilometre, 5 minutes 31 seconds.')}
+            label={trying ? 'Stop the voice' : 'Try the voice'}
+            onPress={tryVoice}
           />
           <Toggle setting="directions" label="Spoken directions" about="Says each turn when you follow a route." />
           <Toggle setting="lit" label="Stay on streets" about="Routes avoid paths through parks and along water, which are often unlit." />
-          <Button kind="outline" label="Voice and headphones" onPress={onVoice} />
+          <Button kind="outline" label="Voice and headphones settings" onPress={onVoice} />
         </Section>
 
         <Section title="Sound in">

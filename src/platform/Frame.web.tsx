@@ -11,18 +11,11 @@ export function Frame({ children }: { children: ReactNode }) {
   const sim = useSimulator();
   const [note, setNote] = useState('');
   const [handsNote, setHandsNote] = useState('');
-  const headphones = async (key: HeadsetButton, times = 1, hold = false) => {
-    for (let i = 0; i < times; i++) {
-      if (i) await new Promise((r) => setTimeout(r, 200));
-      if (pressHeadset(key, hold)) {
-        setHandsNote('The app got this press.');
-      } else if (!getMusic().queue.length) {
-        return setHandsNote('Nothing is using this button.');
-      } else {
-        if (!hold) ({ playPause: togglePlay, next: nextSong, previous: previousSong, other: stopMusic })[key]();
-        setHandsNote('This press went straight to the music.');
-      }
-    }
+  const headphones = (key: HeadsetButton) => {
+    if (pressHeadset(key)) return setHandsNote('The app got this press.');
+    if (!getMusic().queue.length) return setHandsNote('Nothing is using this button.');
+    ({ playPause: togglePlay, next: nextSong, previous: previousSong, other: stopMusic })[key]();
+    setHandsNote('This press went straight to the music.');
   };
   return (
     <div style={page}>
@@ -65,12 +58,9 @@ export function Frame({ children }: { children: ReactNode }) {
         </button>
         <p style={small}>Headphones</p>
         <button style={button(false)} onClick={() => headphones('playPause')}>Play/pause</button>
-        <button style={button(false)} onClick={() => headphones('playPause', 2)}>Twice</button>
-        <button style={button(false)} onClick={() => headphones('playPause', 3)}>Three times</button>
-        <button style={button(false)} onClick={() => headphones('playPause', 1, true)}>Hold</button>
         <button style={button(false)} onClick={() => headphones('next')}>Hold volume up (next)</button>
         <button style={button(false)} onClick={() => headphones('previous')}>Hold volume down (previous)</button>
-        <button style={button(false)} onClick={() => headphones('other')}>Another button</button>
+        <button style={button(false)} onClick={() => headphones('other')}>Extra button</button>
         <p style={small}>{handsNote}</p>
         <h2 style={heading}>Saved runs</h2>
         <button

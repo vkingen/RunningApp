@@ -145,3 +145,17 @@ export function toArrows(line: Place[]): GeoJSON.GeoJSON {
   }
   return { type: 'Feature', properties: {}, geometry: { type: 'MultiLineString', coordinates: arrows } };
 }
+
+/** Leaves out the first and last stretch of a line, until it's really that far from its start and end. */
+export function withoutEnds<T extends Place>(line: T[], metres: number): T[] {
+  const along = lengths(line);
+  const total = along[along.length - 1] ?? 0;
+  if (total <= metres * 3) return [];
+  const [first, last] = [line[0], line[line.length - 1]];
+  let from = along.findIndex((a) => a >= metres);
+  let to = along.findLastIndex((a) => a <= total - metres);
+  // A run often wanders near home for longer than that.
+  while (from < to && distance(line[from], first) < metres) from++;
+  while (to > from && distance(line[to], last) < metres) to--;
+  return to > from ? line.slice(from, to + 1) : [];
+}

@@ -53,7 +53,8 @@ The PC version never ends up in the phone app. Files ending in `.web.ts` or `.we
 | Voice commands: what they do | `src/commands.ts` |
 | Listening, and how long it keeps listening | `src/listening.ts` |
 | Lock-screen page | `src/screens/ArmScreen.tsx` |
-| What headphone presses can do, and how long it waits for a second press | `src/lib/gestures.ts`, `src/handsFree.ts` |
+| The headphone button for voice | `src/handsFree.ts`, `src/lib/gestures.ts`, `src/components/HeadsetControls.tsx` |
+| The picture you share of a run | `src/components/RunCard.tsx`, `src/screens/ShareScreen.tsx` |
 | Songs removed from playlists, and deleting them | `src/removed.ts`, `src/screens/RemovedScreen.tsx` |
 | Steps | `src/steps.ts`, `src/lib/steps.ts` |
 | Steps, voice, lock screen and headphones inside Android | `modules/running-phone/` |

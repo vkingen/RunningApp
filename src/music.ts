@@ -3,6 +3,7 @@ import { useSyncExternalStore } from 'react';
 import { config } from './config';
 import { getSetting, setSetting } from './db';
 import { samePlace, type Song } from './lib/songs';
+import { phone } from './platform/phone';
 
 /** The music player. Like the recorder it lives outside the screens, so it plays on with the screen locked. */
 export type MusicState = {
@@ -105,6 +106,19 @@ function skipBroken() {
 export function togglePlay() {
   if (state.playing) playlist?.pause();
   else playlist?.play();
+}
+
+/**
+ * Headphones keep their own idea of whether music plays, and send "play" or "pause" to match. When play/pause
+ * starts a voice command instead, they'd be wrong from then on, and only every second press would come through.
+ * Really stopping for a quarter of a second keeps them in step.
+ */
+export async function blinkMusic() {
+  const list = playlist;
+  if (!list || !state.playing) return;
+  list.pause();
+  await phone.wait(250);
+  if (playlist === list) list.play();
 }
 
 export const nextSong = () => playlist?.next();

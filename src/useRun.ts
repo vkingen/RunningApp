@@ -8,8 +8,8 @@ import { kilometres, metres } from './lib/navigator';
 import { dayOf, formatSteps } from './lib/steps';
 import { useListening } from './listening';
 import { press } from './handsFree';
-import { nextSong, setTalking, useMusic } from './music';
-import { clearRoute, goBackTo, useNavigation } from './navigation';
+import { nextSong, useMusic } from './music';
+import { clearRoute, goBackTo, resumeDirections, stopDirections, useNavigation } from './navigation';
 import { Location, LocationAccuracy } from './platform/location';
 import { cadence, finishRun, getRecorder, pauseRun, resumeRun, startGps, startRun, stopGps, useRecorder, type RecorderState } from './recorder';
 import { refreshSteps, useSteps } from './steps';
@@ -38,7 +38,7 @@ export function useRun(links: RunLinks) {
   const recorder = useRecorder();
   const { status, tracker, notice } = recorder;
   const music = useMusic();
-  const { plan, guidance, searching } = useNavigation();
+  const { plan, guidance, searching, stopped } = useNavigation();
   const voice = useListening();
   const steps = useSteps();
   const [finding, setFinding] = useState(false);
@@ -159,7 +159,6 @@ export function useRun(links: RunLinks) {
     },
     route: plan ? { name: plan.name, km: kilometres(plan.lengthM) } : null,
     song,
-    talking: music.talking,
     ...links,
     start: allowed ? startRun : links.onSetup,
     startLabel: allowed ? 'Start' : 'Set up',
@@ -170,11 +169,14 @@ export function useRun(links: RunLinks) {
       if (id !== null) links.onFinished(id);
     },
     speak: press,
-    talk: () => setTalking(!music.talking),
     nextSong: () => void nextSong(),
     toggleMap: () => setShowMap(!showMap),
     wayBack,
     clearRoute,
+    /** Directions were stopped during this run, and can go on */
+    stopped: stopped !== null,
+    stopDirections,
+    resumeDirections: () => resumeDirections(recorder.lastPoint),
   };
 }
 

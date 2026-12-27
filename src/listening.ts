@@ -157,13 +157,6 @@ function close(reply: string | null) {
   else if (long) phone.beep(false);
 }
 
-/** Ends it without a word, as if it was never started. False when you already said something. */
-export function takeBack() {
-  if (!session || !session.first || state.heard) return false;
-  close(null);
-  return true;
-}
-
 export async function listen() {
   if (session) return close(null);
   connect();

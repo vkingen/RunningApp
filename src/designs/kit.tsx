@@ -43,7 +43,7 @@ export function Small({ children, color, size = 16, bold = false, lines, style }
   );
 }
 
-export type IconName = 'mic' | 'pause' | 'next' | 'left' | 'right' | 'straight' | 'route' | 'map' | 'talk' | 'music' | 'play' | 'stop' | 'steps' | 'runs' | 'goals' | 'settings' | 'go' | 'clock' | 'pace';
+export type IconName = 'mic' | 'pause' | 'next' | 'left' | 'right' | 'straight' | 'route' | 'map' | 'music' | 'play' | 'stop' | 'steps' | 'runs' | 'goals' | 'settings' | 'go' | 'clock' | 'pace';
 
 export function Icon({ name, size, color, thin = false }: { name: IconName; size: number; color: string; thin?: boolean }) {
   const w = thin ? 1.3 : 2;
@@ -71,7 +71,6 @@ export function Icon({ name, size, color, thin = false }: { name: IconName; size
       {name === 'straight' && <Path d="M12 20V4M6.5 9.5 12 4l5.5 5.5" {...line} strokeWidth={thin ? 1.6 : 2.6} />}
       {name === 'route' && <Path d="M4 19v-6h3V8h4V4h6v5h3v6h-5v4z" {...line} />}
       {name === 'map' && <Path d="M4 6l5-2 6 2 5-2v14l-5 2-6-2-5 2zM9 4v14M15 6v14" {...line} />}
-      {name === 'talk' && <Path d="M4 5h16v11h-9l-4 4v-4H4z" {...line} />}
       {name === 'music' && (
         <>
           <Path d="M9 18V5l10-2v13" {...line} />
@@ -110,11 +109,10 @@ export function banner(run: Run): { big: string; small: string | null; icon: Ico
   return null;
 }
 
-/** The four small things during a run, in order of use. */
+/** The small things during a run, in order of use. */
 export function smallActions(run: Run): { label: string; icon: IconName; onPress: () => void }[] {
   return [
     run.song ? { label: 'Next', icon: 'next', onPress: run.nextSong } : { label: 'Music', icon: 'music', onPress: run.onMusic },
-    ...(run.song ? [{ label: run.talking ? 'Music up' : 'Talk', icon: 'talk' as const, onPress: run.talk }] : []),
     { label: 'Map', icon: 'map', onPress: run.toggleMap },
   ];
 }

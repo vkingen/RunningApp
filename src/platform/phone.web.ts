@@ -1,10 +1,11 @@
 import type { HeadsetButton } from '../lib/gestures';
 import { onStep, pastSteps } from './simulator.web';
 
-export type HeadsetPress = { button: HeadsetButton; hold: boolean };
+export type HeadsetPress = { button: HeadsetButton };
+export type Wanted = HeadsetButton | 'any' | '';
 
 let overLock = false;
-let caught = false;
+let caught: Wanted = '';
 let onHeadset: (e: HeadsetPress) => void = () => {};
 let onScreenOff = () => {};
 
@@ -15,9 +16,9 @@ export function lockPhone() {
 }
 
 /** False when the button would control the music instead. */
-export function pressHeadset(button: HeadsetButton, hold = false) {
-  if (!caught) return false;
-  onHeadset({ button, hold });
+export function pressHeadset(button: HeadsetButton) {
+  if (caught !== 'any' && caught !== button) return false;
+  onHeadset({ button });
   return true;
 }
 
@@ -34,7 +35,7 @@ function beep(start: boolean) {
 }
 
 /** On the PC our own module catches every button, with or without music. */
-export const audio = { setHeadset: (_: boolean) => {}, setListening: (_: boolean) => {}, addListener: (_name: string, _l: (e: HeadsetPress) => void) => {} };
+export const audio = { setHeadset: (_: Wanted) => {}, setListening: (_: boolean) => {}, addListener: (_name: string, _l: (e: HeadsetPress) => void) => {} };
 
 /** PC version only: pretend steps, and the browser's own voice. */
 export const phone = {
@@ -62,7 +63,7 @@ export const phone = {
   setOverLockScreen: (on: boolean) => void (overLock = on),
   unlock: async () => true,
   openLockScreenPermission: () => window.alert('On a Xiaomi phone, this opens the app’s permissions.'),
-  setHeadset: (on: boolean, _alone: boolean) => void (caught = on),
+  setHeadset: (wanted: Wanted, _alone: boolean) => void (caught = wanted),
   setMicrophoneReady: (_on: boolean) => {},
   beep,
   wait: (ms: number) => new Promise<void>((r) => setTimeout(r, ms)),

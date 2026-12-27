@@ -112,18 +112,15 @@ function Classic({ run }: { run: Run }) {
         {!idle && (
           <View style={styles.links}>
             <Button kind="text" label={showMap ? 'Show numbers' : 'Show map'} color={fg} onPress={run.toggleMap} />
-            {song ? (
-              <Button kind="text" label={run.talking ? 'Music up' : 'Talk'} color={fg} onPress={run.talk} />
-            ) : (
-              <Button kind="text" label="Music" color={fg} onPress={run.onMusic} />
-            )}
+            {!song && <Button kind="text" label="Music" color={fg} onPress={run.onMusic} />}
             <Button kind="text" label={run.listening ? 'Stop' : 'Voice'} color={fg} onPress={run.speak} />
           </View>
         )}
         {!idle && showMap && !plan && (tracker?.distanceM ?? 0) > 200 && (
           <Button kind="text" label={run.finding ? 'Finding the way…' : 'Guide me back to the start'} color={fg} onPress={run.wayBack} />
         )}
-        {!idle && showMap && plan && <Button kind="text" label="Stop directions" color={fg} onPress={run.clearRoute} />}
+        {!idle && showMap && plan && <Button kind="text" label="Stop directions" color={fg} onPress={run.stopDirections} />}
+        {!idle && showMap && run.stopped && <Button kind="text" label="Resume directions" color={fg} onPress={run.resumeDirections} />}
         {idle && (
           <>
             {plan ? (

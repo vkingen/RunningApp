@@ -12,7 +12,9 @@ export type PhoneSong = {
 };
 
 /** Android can't tell a single play press from pause, so they are one button. */
-export type HeadsetPress = { button: HeadsetButton; hold: boolean };
+export type HeadsetPress = { button: HeadsetButton };
+/** One button, all of them, or none */
+export type Wanted = HeadsetButton | 'any' | '';
 
 /** Our own small native module, in modules/running-phone. */
 type Native = {
@@ -32,7 +34,7 @@ type Native = {
   unlock(): Promise<boolean>;
   openLockScreenPermission(): void;
   /** `alone`: no music is loaded, so our own module has to catch the buttons. */
-  setHeadset(on: boolean, alone: boolean): void;
+  setHeadset(wanted: Wanted, alone: boolean): void;
   setMicrophoneReady(on: boolean): void;
   /** High when it starts listening, low when it stops */
   beep(start: boolean): void;
@@ -45,7 +47,7 @@ type Native = {
 
 /** What patches/ adds to expo-audio: headphone buttons while music is loaded, and music that plays on while the phone listens. */
 type Audio = {
-  setHeadset(on: boolean): void;
+  setHeadset(wanted: Wanted): void;
   setListening(on: boolean): void;
   addListener(name: 'headsetPress', listener: (e: HeadsetPress) => void): { remove(): void };
 };

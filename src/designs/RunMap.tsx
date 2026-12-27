@@ -25,7 +25,8 @@ export function RunMap({ run }: RunView) {
       <RouteMap path={run.tracker?.path ?? []} follow={run.recorder.lastPoint} plan={run.plan?.line} />
       <View style={{ paddingHorizontal: 20, paddingTop: 12, gap: 8 }}>
         {!run.plan && far && <Button kind="outline" label={run.finding ? 'Finding the way…' : 'Guide me back to the start'} onPress={run.wayBack} />}
-        {run.plan && <Button kind="outline" label="Stop directions" onPress={run.clearRoute} />}
+        {run.plan && <Button kind="outline" label="Stop directions" onPress={run.stopDirections} />}
+        {run.stopped && <Button kind="outline" label="Resume directions" onPress={run.resumeDirections} />}
         <Button big label="Show numbers" onPress={run.toggleMap} />
       </View>
     </Page>

@@ -193,7 +193,7 @@ const useStyles = themed((look) => {
   button: { minHeight: 56, borderRadius: radius, paddingHorizontal: 24, alignItems: 'center', justifyContent: 'center' },
   big: { minHeight: 76, borderRadius: radius },
   textButton: { minHeight: 48, paddingHorizontal: 12 },
-  label: { fontFamily: fonts.textBold, fontSize: 18 },
+  label: { textAlign: 'center', fontFamily: fonts.textBold, fontSize: 18 },
   bigLabel: { fontSize: 24 },
   toggle: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingVertical: 4 },
   toggleLabel: { fontFamily: fonts.textBold, fontSize: 17, color: colors.ink },

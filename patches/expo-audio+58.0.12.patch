@@ -1,5 +1,5 @@
 diff --git a/node_modules/expo-audio/android/src/main/java/expo/modules/audio/AudioModule.kt b/node_modules/expo-audio/android/src/main/java/expo/modules/audio/AudioModule.kt
-index 6c81fce..24146f1 100644
+index 6c81fce..dcdc2f2 100644
 --- a/node_modules/expo-audio/android/src/main/java/expo/modules/audio/AudioModule.kt
 +++ b/node_modules/expo-audio/android/src/main/java/expo/modules/audio/AudioModule.kt
 @@ -88,6 +88,8 @@ class AudioModule : Module() {
@@ -56,9 +56,9 @@ index 6c81fce..24146f1 100644
  
 +    Events("headsetPress")
 +
-+    Function("setHeadset") { on: Boolean ->
-+      HeadsetButtons.onPress = { button, hold -> sendEvent("headsetPress", mapOf("button" to button, "hold" to hold)) }
-+      HeadsetButtons.on = on
++    Function("setHeadset") { wanted: String ->
++      HeadsetButtons.onPress = { button -> sendEvent("headsetPress", mapOf("button" to button)) }
++      HeadsetButtons.wanted = wanted
 +    }
 +
 +    // Added for RunningApp: speech recognition takes over the sound for a moment. The music should go on softly.
@@ -115,6 +115,32 @@ index bf3f9c5..ae3af6c 100644
    fun next() {
      if (ref.hasNextMediaItem()) {
        ref.seekToNextMediaItem()
+diff --git a/node_modules/expo-audio/android/src/main/java/expo/modules/audio/AudioUtils.kt b/node_modules/expo-audio/android/src/main/java/expo/modules/audio/AudioUtils.kt
+index 81819c1..4f2cfb9 100644
+--- a/node_modules/expo-audio/android/src/main/java/expo/modules/audio/AudioUtils.kt
++++ b/node_modules/expo-audio/android/src/main/java/expo/modules/audio/AudioUtils.kt
+@@ -1,6 +1,7 @@
+ package expo.modules.audio
+ 
+ import android.content.Context
++import android.content.Intent
+ import android.media.AudioDeviceInfo
+ import android.os.Bundle
+ import androidx.annotation.OptIn
+@@ -37,5 +38,13 @@ fun getMapFromDeviceInfo(deviceInfo: AudioDeviceInfo): Bundle {
+ fun buildBasicMediaSession(context: Context, player: Player, onPlay: () -> Unit): MediaSession {
+   return MediaSession.Builder(context, PlayRequestingPlayer(player, onPlay))
+     .setId("ExpoAudioBasicMediaSession_${player.hashCode()}")
++    // Added for RunningApp: this session can get headphone buttons too, for a moment around starting and stopping.
++    .setCallback(object : MediaSession.Callback {
++      override fun onMediaButtonEvent(
++        session: MediaSession,
++        controllerInfo: MediaSession.ControllerInfo,
++        intent: Intent
++      ): Boolean = HeadsetButtons.handle(intent) || super.onMediaButtonEvent(session, controllerInfo, intent)
++    })
+     .build()
+ }
 diff --git a/node_modules/expo-audio/android/src/main/java/expo/modules/audio/EarMixer.kt b/node_modules/expo-audio/android/src/main/java/expo/modules/audio/EarMixer.kt
 new file mode 100644
 index 0000000..7784304
@@ -184,10 +210,10 @@ index 0000000..7784304
 +}
 diff --git a/node_modules/expo-audio/android/src/main/java/expo/modules/audio/HeadsetButtons.kt b/node_modules/expo-audio/android/src/main/java/expo/modules/audio/HeadsetButtons.kt
 new file mode 100644
-index 0000000..c6e4926
+index 0000000..fa50fb2
 --- /dev/null
 +++ b/node_modules/expo-audio/android/src/main/java/expo/modules/audio/HeadsetButtons.kt
-@@ -0,0 +1,46 @@
+@@ -0,0 +1,45 @@
 +package expo.modules.audio
 +
 +import android.content.Intent
@@ -195,19 +221,19 @@ index 0000000..c6e4926
 +import android.view.KeyEvent
 +
 +/**
-+ * Added for RunningApp: hands the headphone buttons to the app, which decides what each one does.
-+ * While `on` is false they control the music as usual.
++ * Added for RunningApp: hands one headphone button to the app. The others control the music as usual.
++ * `wanted` is "" for none, "any" for all of them, or the name of the button.
 + */
 +object HeadsetButtons {
 +  @Volatile
-+  var on: Boolean = false
++  var wanted: String = ""
 +
 +  @Volatile
-+  var onPress: ((String, Boolean) -> Unit)? = null
++  var onPress: ((String) -> Unit)? = null
 +
 +  /** True when the press was ours, so the player should ignore it. */
 +  fun handle(intent: Intent?): Boolean {
-+    if (!on) return false
++    if (wanted.isEmpty()) return false
 +    @Suppress("DEPRECATION")
 +    val key = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
 +      intent?.getParcelableExtra(Intent.EXTRA_KEY_EVENT, KeyEvent::class.java)
@@ -219,17 +245,16 @@ index 0000000..c6e4926
 +      KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
 +      KeyEvent.KEYCODE_MEDIA_PLAY,
 +      KeyEvent.KEYCODE_MEDIA_PAUSE -> "playPause"
-+      // Many headphones send these two while you hold next or previous.
++      // Some headphones send these two while you hold for next or previous.
 +      KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> "next"
 +      KeyEvent.KEYCODE_MEDIA_PREVIOUS, KeyEvent.KEYCODE_MEDIA_REWIND -> "previous"
-+      // The only others that Android passes on. Some headphones use them for an extra button.
++      // The only others that Android passes on.
 +      KeyEvent.KEYCODE_MEDIA_STOP, KeyEvent.KEYCODE_MEDIA_RECORD -> "other"
 +      else -> return false
 +    }
-+    val winding = key.keyCode == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD || key.keyCode == KeyEvent.KEYCODE_MEDIA_REWIND
-+    if (key.action == KeyEvent.ACTION_DOWN) {
-+      // Android repeats a key that stays down. The first repeat means it is being held.
-+      if (key.repeatCount == 0) onPress?.invoke(button, winding) else if (key.repeatCount == 1 && !winding) onPress?.invoke(button, true)
++    if (wanted != "any" && wanted != button) return false
++    if (key.action == KeyEvent.ACTION_DOWN && key.repeatCount == 0) {
++      onPress?.invoke(button)
 +    }
 +    return true
 +  }

@@ -1,96 +1,41 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { gestureReader, normal, readMap, type Gesture } from '../src/lib/gestures';
+import { withoutEnds } from '../src/lib/geo';
+import { oncePerPress, readButton } from '../src/lib/gestures';
 
 beforeEach(() => void vi.useFakeTimers());
 afterEach(() => void vi.useRealTimers());
 
-function setup(used: Gesture[], undoes = false) {
+it('counts a press once, also when it arrives twice or keeps coming while you hold', () => {
   const done: string[] = [];
-  const read = gestureReader({
-    used: () => used,
-    between: () => 700,
-    undo: () => undoes,
-    wait: (ms) => new Promise((r) => setTimeout(r, ms)),
-    onSlot: (slot) => done.push(slot.replace('.', ' ')),
-  });
-  return { done, read };
-}
-const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
-
-it('doesn’t wait when a button only has one job', async () => {
-  const { done, read } = setup(['once']);
-  read('playPause');
-  read('playPause');
-  expect(done).toEqual(['playPause once', 'playPause once']);
-});
-
-it('tells one, two and three presses apart', async () => {
-  const { done, read } = setup(['once', 'twice', 'three']);
-  read('playPause');
-  await pass(1000);
-  read('playPause');
-  await pass(300);
-  read('playPause');
-  await pass(1000);
-  for (let i = 0; i < 3; i++) {
-    read('playPause');
-    await pass(300);
+  const press = oncePerPress((b) => done.push(b));
+  press('playPause');
+  press('playPause');
+  vi.advanceTimersByTime(600);
+  press('playPause');
+  vi.advanceTimersByTime(1000);
+  for (let i = 0; i < 6; i++) {
+    press('next');
+    vi.advanceTimersByTime(300);
   }
-  expect(done).toEqual(['playPause once', 'playPause twice', 'playPause three']);
-  await pass(1000);
-  expect(done).toHaveLength(3);
+  expect(done).toEqual(['playPause', 'playPause', 'next']);
 });
 
-it('gives a hold time to show itself', async () => {
-  const { done, read } = setup(['once', 'hold']);
-  read('playPause');
-  await pass(600);
-  expect(done).toEqual([]);
-  read('playPause', true);
-  expect(done).toEqual(['playPause hold']);
-  await pass(1000);
-  read('playPause');
-  await pass(1000);
-  expect(done).toEqual(['playPause hold', 'playPause once']);
+it('reads the chosen button, also from older versions', () => {
+  expect(readButton(null, null, null)).toBeNull();
+  expect(readButton('next', '{"playPause.once":"speak"}', null)).toBe('next');
+  expect(readButton('none', '{"playPause.once":"speak"}', 'next')).toBeNull();
+  expect(readButton(null, '{"playPause.once":"speak","next.once":"next"}', 'next')).toBe('playPause');
+  expect(readButton(null, '{"next.once":"next"}', 'next')).toBeNull();
+  expect(readButton(null, null, 'previous')).toBe('previous');
+  expect(readButton(null, null, 'off')).toBeNull();
 });
 
-it('finishes one button when another is pressed', async () => {
-  const { done, read } = setup(['once', 'twice']);
-  read('playPause');
-  read('previous');
-  await pass(1000);
-  expect(done).toEqual(['playPause once', 'previous once']);
-});
-
-it('reads what was saved, now and in 0.8', () => {
-  expect(readMap(null, null)).toEqual(normal);
-  expect(readMap(null, 'off')).toEqual(normal);
-  expect(readMap(null, 'previous')).toEqual({ ...normal, 'previous.once': 'speak' });
-  expect(readMap('{"playPause.twice":"speak","next.twice":"speak"}', 'previous')).toEqual({ ...normal, 'playPause.twice': 'speak' });
-});
-
-it('hears one "next" from headphones that keep sending while you hold volume up', async () => {
-  const { done, read } = setup(['once', 'twice', 'three', 'hold']);
-  read('next');
-  await pass(500);
-  read('next', true);
-  expect(done).toEqual(['next once']);
-  await pass(3000);
-  // Others only send the kind that means "held".
-  read('next', true);
-  read('previous');
-  expect(done).toEqual(['next once', 'next once', 'previous once']);
-});
-
-it('turns a late second press into "twice" when the first can be taken back', async () => {
-  const slow = async (undoes: boolean) => {
-    const { done, read } = setup(['once', 'twice'], undoes);
-    read('playPause');
-    await pass(1000);
-    read('playPause');
-    await pass(1000);
-    return done;
-  };
-  expect(await slow(true)).toEqual(['playPause once', 'playPause twice']);
-  expect(await slow(false)).toEqual(['playPause once', 'playPause once']);
+it('hides where a run starts and ends', () => {
+  // Out and back over a kilometre, one point every 10 metres
+  const out = Array.from({ length: 101 }, (_, i) => ({ lat: 55 + (i * 10) / 111_195, lon: 12 }));
+  const line = [...out, ...out.slice(0, -1).reverse()];
+  const shown = withoutEnds(line, 200);
+  expect(Math.min(...shown.map((p) => (p.lat - 55) * 111_195))).toBeGreaterThan(195);
+  expect(shown.length).toBeGreaterThan(150);
+  expect(withoutEnds(out.slice(0, 40), 200)).toEqual([]);
 });
