@@ -1,14 +1,13 @@
 import { averageSpeed, formatPace, spokenDuration } from './lib/format';
 import { getPlaylist, listPlaylists } from './db';
-import { closest, playlistName, type Command } from './lib/commands';
+import { closest, markText, noteText, playlistName, type Command } from './lib/commands';
 import { kilometres, metres } from './lib/navigator';
 import { findAgain, shuffled } from './lib/songs';
-import { dayOf } from './lib/steps';
 import { getLibrary, loadLibrary } from './library';
-import { getMusic, nextSong, playSongs, previousSong, setEar, setTalking, stopMusic, togglePlay } from './music';
-import { getNavigation, goBackTo } from './navigation';
+import { getMusic, nextSong, playSongs, previousSong, setEar, stopMusic, togglePlay } from './music';
+import { getNavigation, goBackTo, resumeDirections, stopDirections } from './navigation';
 import { getRecorder, pauseRun, resumeRun, startRun } from './recorder';
-import { getSteps, refreshSteps } from './steps';
+import { keepNote } from './notes';
 import { setAside } from './removed';
 import { speak } from './voice';
 
@@ -22,7 +21,7 @@ export async function obey(command: Command, heard = ''): Promise<{ reply: strin
 
 const library = async () => (await loadLibrary(false)) ?? getLibrary() ?? [];
 
-const QUIET = new Set<Command>(['playMusic', 'pauseMusic', 'stopMusic', 'nextSong', 'previousSong', 'talkOn', 'talkOff', 'earLeft', 'earRight', 'earBoth', 'stopListening']);
+const QUIET = new Set<Command>(['playMusic', 'pauseMusic', 'stopMusic', 'nextSong', 'previousSong', 'earLeft', 'earRight', 'earBoth', 'stopListening']);
 
 const spokenPace = (speed: number | null) => {
   const [m, s] = formatPace(speed).split(':');
@@ -92,12 +91,6 @@ async function answer(command: Command, heard: string): Promise<string> {
       return command === 'earLeft' ? 'Sound in your left ear.' : command === 'earRight' ? 'Sound in your right ear.' : 'Sound in both ears.';
     case 'stopListening':
       return 'Stopped listening.';
-    case 'talkOn':
-      setTalking(true);
-      return 'Music almost off.';
-    case 'talkOff':
-      setTalking(false);
-      return 'Music back on.';
     case 'distance':
       return tracker ? `${distanceText}.` : noRun;
     case 'time':
@@ -112,11 +105,6 @@ async function answer(command: Command, heard: string): Promise<string> {
       if (!tracker) return noRun;
       const average = spokenPace(averageSpeed(distance, time));
       return `${distanceText} in ${spokenDuration(time)}.${average ? ` Average ${average}.` : ''}`;
-    }
-    case 'steps': {
-      await refreshSteps();
-      const today = getSteps().days.get(dayOf(now));
-      return getSteps().status === 'on' ? `${today ?? 0} steps today.` : 'Steps aren’t turned on. Open Steps to start.';
     }
     case 'startRun':
       if (status !== 'idle') return 'You’re already recording.';
@@ -146,9 +134,32 @@ async function answer(command: Command, heard: string): Promise<string> {
         return e instanceof Error ? e.message : String(e);
       }
     }
-    case 'help':
-      return 'Try: next song, talk, how far, pace, playlist and its name, next turn, or take me back.';
+    case 'stopDirections':
+      if (!plan) return 'There are no directions to stop.';
+      stopDirections();
+      return 'Directions stopped.';
+    case 'resumeDirections':
+      if (plan) return 'Directions are already on.';
+      if (!getNavigation().stopped) return 'There is no route to continue.';
+      resumeDirections(lastPoint);
+      return 'Directions are back on.';
+    case 'note': {
+      const text = noteText(heard);
+      // Without words, `listening.ts` asks for them first.
+      if (!text) return 'Nothing to write down.';
+      keepNote('note', text);
+      return readBack(text);
+    }
+    case 'mark': {
+      if (!lastPoint) return 'Your position isn’t known yet.';
+      const text = markText(heard);
+      keepNote('mark', text);
+      return text ? `Marked: ${text}.` : 'Marked.';
+    }
   }
 }
+
+/** Hearing it back tells you whether it was understood. A long one would only be in the way. */
+export const readBack = (text: string) => (text.split(' ').length <= 12 ? `Noted: ${text.replace(/[.!?]$/, '')}.` : 'Noted.');
 
 const lower = (text: string) => text[0].toLowerCase() + text.slice(1);

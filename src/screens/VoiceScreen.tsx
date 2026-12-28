@@ -1,23 +1,21 @@
 import { useEffect, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { HeadsetControls } from '../components/HeadsetControls';
+import { ScreenOffCheck } from '../components/ScreenOffCheck';
 import { Button, Page, Section, Title, Toggle } from '../components/ui';
 import { setTesting, sync } from '../handsFree';
 import { commands } from '../lib/commands';
-import { downloadSpeech, listen, speechSupport, useListening } from '../listening';
+import { listen, speechSupport, useListening } from '../listening';
 import { phone } from '../platform/phone';
 import { themed } from '../theme';
 
 const GROUPS = [...new Set(commands.map((c) => c.group))];
-// "Stop talking" is checked first but reads better after "Talk".
-const shown = [...commands].sort((a, b) => Number(a.id === 'talkOff') - Number(b.id === 'talkOff'));
 
 /** A place to try voice commands. The same button is on the running screen. */
 export function VoiceScreen({ onBack }: { onBack: () => void }) {
   const styles = useStyles();
   const { status, heard, command, reply } = useListening();
   const [support] = useState(speechSupport);
-  const [message, setMessage] = useState<string | null>(null);
   useEffect(() => {
     setTesting(true);
     return () => setTesting(false);
@@ -58,6 +56,10 @@ export function VoiceScreen({ onBack }: { onBack: () => void }) {
           <HeadsetControls />
         </Section>
 
+        <Section title="With the screen off">
+          <ScreenOffCheck />
+        </Section>
+
         <Section title="Several commands in a row">
           <Toggle
             setting="keepListening"
@@ -68,7 +70,7 @@ export function VoiceScreen({ onBack }: { onBack: () => void }) {
 
         {GROUPS.map((group) => (
           <Section key={group} title={group}>
-            {shown
+            {commands
               .filter((c) => c.group === group)
               .map((c) => (
                 <View key={c.id} style={{ gap: 2 }}>
@@ -82,28 +84,15 @@ export function VoiceScreen({ onBack }: { onBack: () => void }) {
         <Section title="On this phone">
           <Text style={styles.body}>
             {support === 'offline'
-              ? 'This phone can recognise speech by itself. Download English to use commands without internet.'
+              ? 'This phone can recognise speech by itself. With English downloaded, commands work without internet. The button for that is under “With the screen off”.'
               : support === 'online'
                 ? 'Your phone’s speech service does the listening. It may need internet.'
                 : 'No speech service found.'}
           </Text>
-          {support === 'offline' && (
-            <Button
-              kind="outline"
-              label="Download English speech"
-              onPress={() =>
-                downloadSpeech().then(
-                  () => setMessage('Android is taking care of the download.'),
-                  (e) => setMessage(`Couldn’t start the download: ${e?.message ?? e}`),
-                )
-              }
-            />
-          )}
-          {message && <Text style={styles.body}>{message}</Text>}
         </Section>
       </ScrollView>
       <View style={{ paddingHorizontal: 20, paddingTop: 12, gap: 10 }}>
-        {support !== 'none' && <Button label={status === 'listening' ? 'Cancel' : 'Speak'} onPress={listen} />}
+        {support !== 'none' && <Button label={status === 'listening' ? 'Cancel' : 'Speak'} onPress={() => listen()} />}
         <Button label="Back" kind="outline" onPress={onBack} />
       </View>
     </Page>

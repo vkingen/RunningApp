@@ -2,12 +2,12 @@ import { Camera, GeoJSONSource, Layer, Map } from '@maplibre/maplibre-react-nati
 import { useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { config } from '../config';
-import { toLine } from '../lib/geo';
+import { toDots, toLine } from '../lib/geo';
 import { boundsOf, dot, toLines, type RouteMapProps } from '../lib/route';
 import { themed, useLook } from '../theme';
 import { MapCredit } from './MapCredit';
 
-export function RouteMap({ path, follow, plan, interactive = false, onPress }: RouteMapProps) {
+export function RouteMap({ path, follow, plan, marks, interactive = false, onPress }: RouteMapProps) {
   const styles = useStyles();
   const { colors, dark } = useLook();
   const [failed, setFailed] = useState(false);
@@ -64,6 +64,11 @@ export function RouteMap({ path, follow, plan, interactive = false, onPress }: R
         {!live && end && (
           <GeoJSONSource id="end" data={dot(end)}>
             <Layer id="end-dot" type="circle" paint={circle(colors.accent, colors.bg, 7)} />
+          </GeoJSONSource>
+        )}
+        {marks && marks.length > 0 && (
+          <GeoJSONSource id="marks" data={toDots(marks)}>
+            <Layer id="marks-dot" type="circle" paint={circle(colors.ink, colors.bg, 7)} />
           </GeoJSONSource>
         )}
         {live && follow && (

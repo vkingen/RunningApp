@@ -105,6 +105,22 @@ function db() {
       `);
     });
   }
+  if (version < 5) {
+    d.withTransactionSync(() => {
+      d.execSync(`
+        CREATE TABLE notes (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          t INTEGER NOT NULL,
+          kind TEXT NOT NULL,
+          text TEXT NOT NULL,
+          audio TEXT NOT NULL DEFAULT '[]',
+          lat REAL, lon REAL, distance_m REAL,
+          run_id INTEGER REFERENCES runs(id) ON DELETE SET NULL
+        );
+        PRAGMA user_version = 5;
+      `);
+    });
+  }
   connection = d;
   return d;
 }
@@ -310,6 +326,44 @@ export function deletePlan(id: number) {
   db().runSync('DELETE FROM plans WHERE id = ?', id);
 }
 
+// Notes
+
+/** Something to remember, or a place you marked. */
+export type Note = {
+  id: number;
+  t: number;
+  kind: 'note' | 'mark';
+  text: string;
+  /** Recordings of what you said, in order */
+  audio: string[];
+  lat: number | null;
+  lon: number | null;
+  /** How far into the run */
+  distanceM: number | null;
+  runId: number | null;
+};
+
+export function addNote(n: Omit<Note, 'id'>) {
+  return db().runSync(
+    'INSERT INTO notes (t, kind, text, audio, lat, lon, distance_m, run_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    n.t, n.kind, n.text, JSON.stringify(n.audio), n.lat, n.lon, n.distanceM, n.runId,
+  ).lastInsertRowId;
+}
+
+const NOTE = 'SELECT id, t, kind, text, audio, lat, lon, distance_m AS distanceM, run_id AS runId FROM notes';
+const readNote = (n: Omit<Note, 'audio'> & { audio: string }): Note => ({ ...n, audio: JSON.parse(n.audio) });
+
+export const listNotes = () => db().getAllSync<any>(`${NOTE} ORDER BY t DESC, id DESC`).map(readNote);
+export const notesOfRun = (runId: number) => db().getAllSync<any>(`${NOTE} WHERE run_id = ? ORDER BY t, id`, runId).map(readNote);
+
+export function changeNote(id: number, text: string) {
+  db().runSync('UPDATE notes SET text = ? WHERE id = ?', text, id);
+}
+
+export function deleteNote(id: number) {
+  db().runSync('DELETE FROM notes WHERE id = ?', id);
+}
+
 // Playlists
 
 export type Playlist = { id: number; name: string; songs: Song[] };
@@ -363,7 +417,10 @@ export function createBackup() {
     };
     return JSON.stringify(run);
   });
-  const extra = `"days":${JSON.stringify([...loadDays()])},"plans":${JSON.stringify(listPlans().map((p) => p.plan))},"playlists":${JSON.stringify(listPlaylists())},"removedSongs":${getSetting('removedSongs') ?? '[]'}`;
+  // The recordings are too big for a backup. The words are in it.
+  const started = new Map(listRuns().map((r) => [r.id, r.startedAt]));
+  const notes = listNotes().map(({ id: _, audio: __, runId, ...n }) => ({ ...n, run: runId === null ? null : (started.get(runId) ?? null) }));
+  const extra = `"days":${JSON.stringify([...loadDays()])},"plans":${JSON.stringify(listPlans().map((p) => p.plan))},"playlists":${JSON.stringify(listPlaylists())},"notes":${JSON.stringify(notes)},"removedSongs":${getSetting('removedSongs') ?? '[]'}`;
   // The app's first name, so backups from before 0.9.1 and after look the same.
   return `{"app":"RunningApp","version":1,"weeklyGoalKm":${weeklyGoalKm()},"weeklyGoalRuns":${weeklyGoalRuns()},"raceGoal":${JSON.stringify(raceGoal())},${extra},"runs":[\n${runs.join(',\n')}\n]}`;
 }
@@ -374,7 +431,7 @@ function round(n: number | null, digits: number) {
 
 /** Adds the runs from a backup. Runs you already have are left alone. */
 export function restoreBackup(text: string) {
-  let backup: { app?: string; version?: number; weeklyGoalKm?: number; weeklyGoalRuns?: number; raceGoal?: RaceGoal | null; runs?: RunBackup[]; days?: [string, number][]; plans?: Plan[]; playlists?: Playlist[]; removedSongs?: unknown[] };
+  let backup: { app?: string; version?: number; weeklyGoalKm?: number; weeklyGoalRuns?: number; raceGoal?: RaceGoal | null; runs?: RunBackup[]; days?: [string, number][]; plans?: Plan[]; playlists?: Playlist[]; removedSongs?: unknown[]; notes?: (Omit<Note, 'id' | 'audio' | 'runId'> & { run: number | null })[] };
   try {
     backup = JSON.parse(text);
   } catch {
@@ -418,6 +475,11 @@ export function restoreBackup(text: string) {
     if (backup.raceGoal && !raceGoal()) saveRaceGoal(backup.raceGoal);
   });
   added.forEach(calculateRun);
+  for (const { run, ...n } of backup.notes ?? []) {
+    if (d.getFirstSync('SELECT id FROM notes WHERE t = ? AND text = ?', n.t, n.text)) continue;
+    const runId = run === null ? null : (d.getFirstSync<{ id: number }>('SELECT id FROM runs WHERE started_at = ?', run)?.id ?? null);
+    addNote({ ...n, audio: [], runId });
+  }
   if (backup.days) saveDays(new Map(backup.days));
   if (backup.playlists) {
     const names = new Set(listPlaylists().map((p) => p.name));

@@ -8,6 +8,8 @@ export type RouteMapProps = {
   follow?: Place | null;
   /** A planned route, drawn under your own */
   plan?: Place[];
+  /** Spots marked by voice */
+  marks?: Place[];
   /** Let fingers move the map */
   interactive?: boolean;
   onPress?: () => void;

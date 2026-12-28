@@ -54,6 +54,9 @@ export function getRecorder() {
   return state;
 }
 
+/** The run being recorded */
+export const currentRun = () => runId;
+
 export function onRecorderChange(listener: () => void) {
   listeners.add(listener);
 }

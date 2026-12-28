@@ -12,8 +12,8 @@ export function Ready({ run }: RunView) {
   const { colors, extra } = useLook();
   const start = mainAction(run);
   const pill = (label: string, name: string, onPress: () => void, flex = 1) => (
-    <Tap key={name} label={name} onPress={onPress} style={[centre, { flex, height: 56, borderRadius: 28, backgroundColor: extra.a, paddingHorizontal: 14 }]}>
-      <Small size={17} lines={1}>{label}</Small>
+    <Tap key={name} label={name} onPress={onPress} style={[centre, { flex, height: 56, borderRadius: 28, backgroundColor: extra.a, paddingHorizontal: 6 }]}>
+      <Small size={16} lines={1}>{label}</Small>
     </Tap>
   );
   const [route, music, steps] = choices(run);

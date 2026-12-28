@@ -1,25 +1,30 @@
 /** What you can say. Pure text in, command out, so it can be tested without a microphone. */
 export type Command =
   | 'playMusic' | 'pauseMusic' | 'stopMusic' | 'nextSong' | 'previousSong' | 'whatSong' | 'removeSong'
-  | 'talkOn' | 'talkOff'
-  | 'distance' | 'pace' | 'time' | 'status' | 'steps'
+  | 'distance' | 'pace' | 'time' | 'status'
   | 'startRun' | 'pauseRun' | 'resumeRun'
-  | 'nextTurn' | 'remaining' | 'goBack' | 'help'
+  | 'nextTurn' | 'remaining' | 'goBack' | 'stopDirections' | 'resumeDirections'
+  | 'note' | 'mark'
   | 'earLeft' | 'earRight' | 'earBoth' | 'playlist' | 'stopListening';
 
 type Rule = { id: Command; group: string; say: string; does: string; /** All words in one of these groups must be heard */ words: string[] };
 
+/** How people and the recogniser say directions */
+const WAY = 'directions|direction|navigation|route|guidance|guiding';
+
 /**
- * The order matters: the first match wins, so "stop talking" has to come before "stop".
+ * The order matters: the first match wins, so "stop directions" has to come before "stop".
  * Each entry in `words` is one way to say it; every word in it must be there. `a|b` means either.
  */
 export const commands: Rule[] = [
   { id: 'stopListening', group: 'Listening', say: 'Stop listening', does: 'Ends it at once. It also ends by itself after 8 quiet seconds', words: ['stop|end|quit|finish listening|listen', 'thats all|it'] },
+  { id: 'note', group: 'Notes', say: 'Take a note', does: 'Says “go ahead” and writes down what you say, until you’re quiet for 4 seconds. Or say it in one go: “take a note, buy new laces”', words: [] },
+  { id: 'mark', group: 'Notes', say: 'Mark this', does: 'Saves where you are. You can add what it is: “mark this water tap”', words: [] },
+  { id: 'stopDirections', group: 'Route', say: 'Stop directions', does: 'Stops telling you the way', words: [`stop|end|quit|cancel|pause|mute ${WAY}`, `${WAY} off`] },
+  { id: 'resumeDirections', group: 'Route', say: 'Continue directions', does: 'Goes on with the route from where you are', words: [`continue|resume|start|restart ${WAY}`, `${WAY} on`] },
   { id: 'earLeft', group: 'Music', say: 'Left ear', does: 'Plays everything in your left ear', words: ['left ear|year|ears|side'] },
   { id: 'earRight', group: 'Music', say: 'Right ear', does: 'Plays everything in your right ear', words: ['right|write ear|year|ears|side'] },
   { id: 'earBoth', group: 'Music', say: 'Both ears', does: 'Plays in both ears again', words: ['both|two ears|ear|years|sides'] },
-  { id: 'talkOff', group: 'Music', say: 'Stop talking', does: 'Brings the music back up', words: ['stop|end|finish|done talk|talking', 'talk off'] },
-  { id: 'talkOn', group: 'Music', say: 'Talk', does: 'Turns the music almost off so you can talk', words: ['talk', 'quiet', 'talking'] },
   { id: 'removeSong', group: 'Music', say: 'Remove this song', does: 'Takes it out of the playlist, keeps it under Removed songs and plays the next one. The file stays on your phone', words: ['remove|delete song|track|this', 'take song|track|this out|off'] },
   { id: 'nextSong', group: 'Music', say: 'Next song', does: 'Skips to the next song', words: ['next|skip song|track|music', 'skip'] },
   { id: 'previousSong', group: 'Music', say: 'Previous song', does: 'Goes back a song', words: ['previous|last|back song|track'] },
@@ -33,16 +38,25 @@ export const commands: Rule[] = [
   { id: 'remaining', group: 'Route', say: 'How far is left', does: 'Says how much of the route is left', words: ['far|much|distance left|remaining|go'] },
   { id: 'distance', group: 'Your run', say: 'How far', does: 'Says your distance', words: ['how far', 'distance', 'kilometers|kilometres|kilometer|kilometre'] },
   { id: 'pace', group: 'Your run', say: 'Pace', does: 'Says your pace now and your average', words: ['pace|speed|pays|paste', 'how fast'] },
-  { id: 'steps', group: 'Your run', say: 'How many steps', does: 'Says today’s steps', words: ['steps|step'] },
   { id: 'pauseRun', group: 'Your run', say: 'Pause run', does: 'Pauses the recording', words: ['pause|stop|hold run|running|recording', 'pause'] },
   { id: 'resumeRun', group: 'Your run', say: 'Continue', does: 'Goes on after a pause', words: ['resume|continue'] },
   { id: 'startRun', group: 'Your run', say: 'Start run', does: 'Starts recording', words: ['start|begin run|running|recording'] },
   { id: 'time', group: 'Your run', say: 'Time', does: 'Says how long you’ve been running', words: ['time', 'how long'] },
   { id: 'status', group: 'Your run', say: 'Status', does: 'Says distance, time and pace', words: ['status|summary|update', 'how doing'] },
-  { id: 'help', group: 'Your run', say: 'What can I say', does: 'Names a few commands', words: ['help', 'what can say', 'commands'] },
 ];
 
 const clean = (text: string) => text.toLowerCase().replace(/['’]/g, '').replace(/[^a-zæøå0-9]+/g, ' ').trim().split(' ');
+
+const NOTE = /^\W*(?:please |can you |okay |ok )?(?:(?:take|make|add|save|write|record|leave|start|create|new|voice|a|an|another|down|quick) )*(?:notes?|memo|reminder)\b(?: to self\b)?/i;
+const MARK = /^\W*(?:please |okay |ok )?(?:mark|marked)\b(?: (?:this|that|it|here|the|spot|place|point|location|as|a|an))*\b/i;
+const after = (text: string, start: RegExp) => {
+  const rest = text.replace(start, '').replace(/^[\s,.:;–-]+/, '').replace(/^(?:that|saying|about) /i, '').trim();
+  return rest && rest[0].toUpperCase() + rest.slice(1);
+};
+/** "Take a note, buy new laces" gives "Buy new laces". Empty when you still have to say it. */
+export const noteText = (text: string) => after(text, NOTE);
+/** "Mark this water tap" gives "Water tap". */
+export const markText = (text: string) => after(text, MARK);
 
 /** "Play the playlist Friday run please" gives "friday run". */
 export function playlistName(text: string) {
@@ -84,6 +98,9 @@ function changes(a: string, b: string) {
 /** The command in one sentence, or null. */
 export function understand(text: string): Command | null {
   const heard = new Set(clean(text));
+  // What comes after these can be anything, even "stop music".
+  if (NOTE.test(text)) return 'note';
+  if (MARK.test(text)) return 'mark';
   const fits = (way: string) => way.split(' ').every((slot) => slot.split('|').some((word) => heard.has(word)));
   // A playlist can be called anything, even "Stop running".
   if (heard.has('playlist') || heard.has('playlists') || /\bplay list/i.test(text)) return 'playlist';

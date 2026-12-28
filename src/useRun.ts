@@ -21,6 +21,7 @@ export type RunLinks = {
   onMusic: () => void;
   onRoute: () => void;
   onSteps: () => void;
+  onNotes: () => void;
   onSettings: () => void;
   onSetup: () => void;
   onFinished: (runId: number) => void;

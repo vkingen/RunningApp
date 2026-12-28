@@ -1,19 +1,19 @@
 import { useEffect, useRef } from 'react';
 import { View } from 'react-native';
 import { config } from '../config';
-import { toLine } from '../lib/geo';
+import { toDots, toLine } from '../lib/geo';
 import { boundsOf, dot, toLines, type RouteMapProps } from '../lib/route';
 import { MapCredit } from './MapCredit';
 import { useLook } from '../theme';
 
 /** PC version only: the same map, drawn by MapLibre for browsers. */
-export function RouteMap({ path, follow, plan, interactive = false, onPress }: RouteMapProps) {
+export function RouteMap({ path, follow, plan, marks, interactive = false, onPress }: RouteMapProps) {
   const { colors, dark } = useLook();
   const box = useRef<any>(null);
   const map = useRef<any>(null);
   const live = follow !== undefined;
-  const latest = useRef({ path, follow, plan });
-  latest.current = { path, follow, plan };
+  const latest = useRef({ path, follow, plan, marks });
+  latest.current = { path, follow, plan, marks };
 
   const update = () => {
     const m = map.current;
@@ -21,6 +21,7 @@ export function RouteMap({ path, follow, plan, interactive = false, onPress }: R
     const { path: p, follow: f } = latest.current;
     m.getSource('route').setData(toLines(p));
     m.getSource('plan').setData(toLine(latest.current.plan ?? []));
+    m.getSource('marks').setData(toDots(latest.current.marks ?? []));
     const place = live ? f : p[p.length - 1];
     if (place) m.getSource('end').setData(dot(place));
     if (!live && p[0]) m.getSource('start').setData(dot(p[0]));
@@ -42,7 +43,7 @@ export function RouteMap({ path, follow, plan, interactive = false, onPress }: R
     map.current = m;
     m.on('style.load', () => {
       const empty = { type: 'FeatureCollection', features: [] };
-      for (const id of ['plan', 'route', 'start', 'end']) m.addSource(id, { type: 'geojson', data: empty });
+      for (const id of ['plan', 'route', 'start', 'marks', 'end']) m.addSource(id, { type: 'geojson', data: empty });
       const layout = { 'line-join': 'round', 'line-cap': 'round' };
       const circle = (fill: string, edge: string, r: number) => ({
         'circle-color': fill, 'circle-radius': r, 'circle-stroke-color': edge, 'circle-stroke-width': 3,
@@ -51,6 +52,7 @@ export function RouteMap({ path, follow, plan, interactive = false, onPress }: R
       m.addLayer({ id: 'edge', type: 'line', source: 'route', layout, paint: { 'line-color': colors.bg, 'line-width': 8 } });
       m.addLayer({ id: 'line', type: 'line', source: 'route', layout, paint: { 'line-color': colors.accent, 'line-width': 5 } });
       m.addLayer({ id: 'start', type: 'circle', source: 'start', paint: circle(colors.bg, colors.accent, 5) });
+      m.addLayer({ id: 'marks', type: 'circle', source: 'marks', paint: circle(colors.ink, colors.bg, 7) });
       m.addLayer({ id: 'end', type: 'circle', source: 'end', paint: circle(colors.accent, colors.bg, live ? 9 : 7) });
       update();
     });
@@ -58,7 +60,7 @@ export function RouteMap({ path, follow, plan, interactive = false, onPress }: R
     return () => m.remove();
   }, [dark, colors]);
 
-  useEffect(update, [path, path.length, follow?.lat, follow?.lon, plan]);
+  useEffect(update, [path, path.length, follow?.lat, follow?.lon, plan, marks]);
 
   return (
     <View style={{ flex: 1, overflow: 'hidden', backgroundColor: colors.line }}>

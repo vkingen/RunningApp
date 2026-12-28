@@ -43,7 +43,7 @@ export function Small({ children, color, size = 16, bold = false, lines, style }
   );
 }
 
-export type IconName = 'mic' | 'pause' | 'next' | 'left' | 'right' | 'straight' | 'route' | 'map' | 'music' | 'play' | 'stop' | 'steps' | 'runs' | 'goals' | 'settings' | 'go' | 'clock' | 'pace';
+export type IconName = 'mic' | 'pause' | 'next' | 'left' | 'right' | 'straight' | 'route' | 'map' | 'music' | 'play' | 'stop' | 'steps' | 'runs' | 'goals' | 'settings' | 'go' | 'clock' | 'pace' | 'notes';
 
 export function Icon({ name, size, color, thin = false }: { name: IconName; size: number; color: string; thin?: boolean }) {
   const w = thin ? 1.3 : 2;
@@ -95,6 +95,7 @@ export function Icon({ name, size, color, thin = false }: { name: IconName; size
         </>
       )}
       {name === 'pace' && <Path d="M4 17a8.5 8.5 0 1 1 16 0M12 15l4-5" {...line} />}
+      {name === 'notes' && <Path d="M5 20l1-4.5L16.5 5a2.1 2.1 0 0 1 3 3L9 18.5zM14.5 7l3 3" {...line} />}
       {name === 'steps' && <Path d="M4 19h5v-5h5V9h5V4" {...line} />}
     </Svg>
   );
@@ -121,6 +122,7 @@ export function smallActions(run: Run): { label: string; icon: IconName; onPress
 export const places = (run: Run): { label: string; icon: IconName; onPress: () => void }[] => [
   { label: 'Runs', icon: 'runs', onPress: run.onRuns },
   { label: 'Goals', icon: 'goals', onPress: run.onGoals },
+  { label: 'Notes', icon: 'notes', onPress: run.onNotes },
   { label: 'Settings', icon: 'settings', onPress: run.onSettings },
 ];
 

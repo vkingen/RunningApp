@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { closest, commands, playlistName, understand, understandAny } from '../src/lib/commands';
+import { closest, commands, markText, noteText, playlistName, understand, understandAny } from '../src/lib/commands';
 import { cadenceNow, countSteps, formatSteps, lastDays, perDay, stepStreak, type StepSample } from '../src/lib/steps';
 
 it('understands every example it shows', () => {
@@ -11,12 +11,23 @@ it('understands other ways of saying things', () => {
     'stop the music': 'stopMusic', 'play some music please': 'playMusic', 'skip this song': 'nextSong', 'delete this song': 'removeSong', 'Copper is on the list of removed songs': null, 'remove the track please': 'removeSong', 'take this song out': 'removeSong', 'next': null,
     'how far have I run': 'distance', 'how many kilometers': 'distance', 'how far is left': 'remaining',
     'what is my pace': 'pace', 'how fast am I going': 'pace', 'how long have I been running': 'time',
-    'pause the run': 'pauseRun', 'pause': 'pauseRun', 'pause the song': 'pauseMusic', 'stop': null, 'stop talking': 'talkOff',
+    'pause the run': 'pauseRun', 'pause': 'pauseRun', 'pause the song': 'pauseMusic', 'stop': null, 'stop talking': null, 'talk': null,
     'take me home': 'goBack', 'where do I go now': 'nextTurn', "what's playing": 'whatSong', 'start running': 'startRun',
-    'how many steps today': 'steps', 'the weather is nice': null, '': null,
+    'how many steps today': null, 'stop the directions': 'stopDirections', 'continue directions': 'resumeDirections', 'resume the route': 'resumeDirections', 'continue': 'resumeRun', 'next direction': 'nextTurn',
+    'take a note stop the music': 'note', 'mark this next song bench': 'mark', 'Mark.': 'mark', 'make a new note': 'note', 'the weather is nice': null, '': null,
     'right year': 'earRight', 'both ears please': 'earBoth', 'stop listening now': 'stopListening', 'play my playlist Stop running': 'playlist',
   };
   for (const [text, id] of Object.entries(say)) expect([text, understand(text)]).toEqual([text, id]);
+});
+
+it('takes the words of a note or a mark out of the sentence', () => {
+  expect(noteText('Take a note')).toBe('');
+  expect(noteText('take a note, buy new laces.')).toBe('Buy new laces.');
+  expect(noteText('make a note that Anna called')).toBe('Anna called');
+  expect(noteText('Note to self: stretch more')).toBe('Stretch more');
+  expect(markText('mark this')).toBe('');
+  expect(markText('Mark this spot as icy corner')).toBe('Icy corner');
+  expect(markText('mark water tap')).toBe('Water tap');
 });
 
 it('finds a playlist by name', () => {

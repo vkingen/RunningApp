@@ -8,10 +8,11 @@ import { formatDistance } from '../lib/format';
 import type { Plan } from '../lib/plan';
 import { clockwise, reversed } from '../lib/directions';
 import { onMap, shapes, startNear, tidy, wordOutline } from '../lib/shapes';
+import { likeness } from '../lib/fit';
 import { chooseRoute, clearRoute, useNavigation } from '../navigation';
 import { Location } from '../platform/location';
 import { getRecorder, startGps, stopGps, useRecorder } from '../recorder';
-import { bestSpot, routeDrawing, routeLoop, routeRound, routeTo, searchPlaces, type Asking, type Found, type Traced } from '../routing';
+import { adjustRoute, bestSpot, routeDrawing, routeLoop, routeRound, routeTo, searchPlaces, type Adjusting, type Asking, type Found, type Traced } from '../routing';
 import { themed, useLook } from '../theme';
 
 type Tab = 'to' | 'loop' | 'draw' | 'saved';
@@ -51,6 +52,8 @@ export function RouteScreen({ onBack }: { onBack: () => void }) {
   const [looks, setLooks] = useState<number | null>(null);
   /** The drawing as it was when streets were found for it; it stays put while you move the map. */
   const [pinned, setPinned] = useState<Place[] | null>(null);
+  /** Taps on the map change the route, one road at a time. `before` is what Undo goes back to. */
+  const [adjusting, setAdjusting] = useState<{ roads: Adjusting; before: Plan[]; did: string | null } | null>(null);
   // An answer that arrives after you've moved on to something else is ignored.
   const question = useRef(0);
 
@@ -85,6 +88,7 @@ export function RouteScreen({ onBack }: { onBack: () => void }) {
   const forget = () => {
     question.current++;
     setPlan(null);
+    setAdjusting(null);
     setPinned(null);
     setLooks(null);
     setMessage(null);
@@ -166,6 +170,39 @@ export function RouteScreen({ onBack }: { onBack: () => void }) {
     find('Trying other spots…', async (asking) => show(await bestSpot(line, name, asking), asking));
   };
 
+  const adjust = async () => {
+    if (!plan) return;
+    const mine = ++question.current;
+    const current = () => question.current === mine;
+    setMessage(null);
+    setBusy('Getting the streets…');
+    try {
+      const roads = await adjustRoute(plan, { wanted: current, say: (text) => current() && setBusy(text) });
+      if (current()) setAdjusting({ roads, before: [], did: null });
+    } catch (e) {
+      if (current()) setMessage(e instanceof Error ? e.message : String(e));
+    } finally {
+      if (current()) setBusy(null);
+    }
+  };
+  const change = (next: Plan) => {
+    setPlan(next);
+    if (pinned) setLooks(likeness(pinned, next.line));
+  };
+  const tapRoad = (place: Place) => {
+    if (!adjusting || !plan) return;
+    const result = adjusting.roads.tap(plan, place);
+    if (result === null) return setAdjusting({ ...adjusting, did: 'No road there. Zoom in and tap right on it.' });
+    if (typeof result === 'string') return setAdjusting({ ...adjusting, did: result });
+    setAdjusting({ ...adjusting, before: [...adjusting.before, plan], did: result.did });
+    change(result.plan);
+  };
+  const undo = () => {
+    if (!adjusting?.before.length) return;
+    change(adjusting.before[adjusting.before.length - 1]);
+    setAdjusting({ ...adjusting, before: adjusting.before.slice(0, -1), did: 'Undone.' });
+  };
+
   const ready = tab === 'draw' && (shape === 'word' ? outline.length > 1 : shape === 'free' ? freehand.length > 1 && !drawing : true);
   const pins = plan ? [plan.line[0], plan.line[plan.line.length - 1]] : target && tab === 'to' ? [target.place] : [];
 
@@ -180,7 +217,7 @@ export function RouteScreen({ onBack }: { onBack: () => void }) {
         here={here}
         fit={fit}
         drawing={drawing}
-        onTap={(place) => tab === 'to' && !busy && go({ place, name: 'Spot on the map' })}
+        onTap={(place) => adjusting ? tapRoad(place) : tab === 'to' && !busy && go({ place, name: 'Spot on the map' })}
         onMove={([w, s, e, n]) => setCentre({ lat: (s + n) / 2, lon: (w + e) / 2 })}
         onDraw={(line, done) => {
           setFreehand(done ? tidy(line, 30) : line);
@@ -192,7 +229,7 @@ export function RouteScreen({ onBack }: { onBack: () => void }) {
         {here && !drawing && <Button kind="text" label="Show me" onPress={() => setFit([here])} />}
       </View>
       <ScrollView style={{ flexGrow: 0, maxHeight: 380 }} contentContainerStyle={styles.panel} keyboardShouldPersistTaps="handled">
-        {!drawing && (
+        {!drawing && !adjusting && (
           <Choices
             value={tab}
             options={[
@@ -239,7 +276,7 @@ export function RouteScreen({ onBack }: { onBack: () => void }) {
             ))}
           </>
         )}
-        {tab === 'to' && target && (
+        {tab === 'to' && target && !adjusting && (
           <Choices
             value={back}
             options={[
@@ -254,7 +291,7 @@ export function RouteScreen({ onBack }: { onBack: () => void }) {
           />
         )}
 
-        {(tab === 'loop' || (tab === 'draw' && !drawing && shape !== 'free')) && (
+        {!adjusting && (tab === 'loop' || (tab === 'draw' && !drawing && shape !== 'free')) && (
           <Stepper
             text={`${km} km`}
             name="distance"
@@ -343,12 +380,28 @@ export function RouteScreen({ onBack }: { onBack: () => void }) {
             </Text>
           </View>
         )}
-        {plan && !busy && tab !== 'to' && tab !== 'saved' && plan.names && <Text style={styles.soft}>The arrows show which way round you run.</Text>}
+        {adjusting && plan && (
+          <>
+            <Text style={styles.bold}>{adjusting.did ?? 'Tap a road to run along it. Tap a road on the route to go round it.'}</Text>
+            <Text style={styles.soft}>Zoom in to hit the right road.</Text>
+          </>
+        )}
+        {plan && !busy && !adjusting && tab !== 'to' && tab !== 'saved' && plan.names && <Text style={styles.soft}>The arrows show which way round you run.</Text>}
         {(tab === 'loop' || tab === 'to') && !plan && !busy && (
           <Toggle setting="lit" label="Stay on streets" about="Avoids paths through parks and along water, which are often unlit." />
         )}
       </ScrollView>
 
+      {adjusting ? (
+        <View style={styles.actions}>
+          <View style={styles.pair}>
+            <View style={{ flex: 1 }}>{adjusting.before.length > 0 && <Button kind="outline" label="Undo" onPress={undo} />}</View>
+            <View style={{ flex: 1 }}>
+              <Button label="Done" onPress={() => setAdjusting(null)} />
+            </View>
+          </View>
+        </View>
+      ) : (
       <View style={styles.actions}>
         {plan && !busy && (
           <Button
@@ -372,6 +425,7 @@ export function RouteScreen({ onBack }: { onBack: () => void }) {
             )}
           </View>
         )}
+        {plan && !busy && plan.names && <Button kind="outline" label="Adjust roads" onPress={adjust} />}
         {tab === 'draw' && !busy && !plan && ready && <Button label="Find the streets" onPress={trace} />}
         {tab === 'draw' && !busy && !plan && ready && <Button kind="outline" label="Find a good spot" onPress={improve} />}
         {tab === 'draw' && !busy && !plan && shape === 'free' && !drawing && (
@@ -404,13 +458,17 @@ export function RouteScreen({ onBack }: { onBack: () => void }) {
               kind="text"
               label={busy || drawing ? 'Cancel' : 'Back'}
               onPress={() => {
-                if (busy) forget();
+                if (busy && plan) {
+                  // Only the adjusting was still loading. The route stays.
+                  question.current++;
+                  setBusy(null);
+                } else if (busy) forget();
                 else if (drawing) setDrawing(false);
                 else onBack();
               }}
             />
           </View>
-          {plan && !busy && tab !== 'saved' && !saved.some((s) => s.plan === plan) && (
+          {plan && !busy && !saved.some((s) => s.plan === plan) && (
             <View style={{ flex: 1 }}>
               <Button
                 kind="text"
@@ -425,6 +483,7 @@ export function RouteScreen({ onBack }: { onBack: () => void }) {
           )}
         </View>
       </View>
+      )}
     </Page>
   );
 }

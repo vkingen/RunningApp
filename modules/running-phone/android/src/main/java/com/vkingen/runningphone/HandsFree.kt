@@ -33,6 +33,7 @@ class ListenService : Service() {
   override fun onDestroy() {
     awake?.let { if (it.isHeld) it.release() }
     awake = null
+    if (status == "on") status = "off"
     super.onDestroy()
   }
 
@@ -43,12 +44,14 @@ class ListenService : Service() {
       } else {
         startForeground(NOTIFICATION, notification())
       }
+      status = "on"
       if (awake == null) {
         val power = getSystemService(Context.POWER_SERVICE) as PowerManager
         awake = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "RunningApp:voice").apply { acquire(MOST_MS) }
       }
     } catch (e: Exception) {
       // Without permission or from the background Android refuses. The run itself goes on.
+      status = "refused: ${e.message ?: e.javaClass.simpleName}"
       stopSelf()
     }
     return START_NOT_STICKY
@@ -81,6 +84,10 @@ class ListenService : Service() {
   }
 
   companion object {
+    /** "on", "off", or why Android refused. Shown on the voice page. */
+    @Volatile
+    var status = "off"
+
     private const val CHANNEL = "voice_commands"
     private const val NOTIFICATION = 7301
 

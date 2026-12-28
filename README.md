@@ -54,6 +54,9 @@ The PC version never ends up in the phone app. Files ending in `.web.ts` or `.we
 | Listening, and how long it keeps listening | `src/listening.ts` |
 | Lock-screen page | `src/screens/ArmScreen.tsx` |
 | The headphone button for voice | `src/handsFree.ts`, `src/lib/gestures.ts`, `src/components/HeadsetControls.tsx` |
+| Notes and marked spots | `src/notes.ts`, `src/screens/NotesScreen.tsx`, `src/components/NoteCard.tsx` |
+| Voice with the screen off, and what it says when it fails | `src/lib/voiceLog.ts`, `src/components/ScreenOffCheck.tsx` |
+| Changing a route road by road | `src/lib/adjust.ts` |
 | The picture you share of a run | `src/components/RunCard.tsx`, `src/screens/ShareScreen.tsx` |
 | Songs removed from playlists, and deleting them | `src/removed.ts`, `src/screens/RemovedScreen.tsx` |
 | Steps | `src/steps.ts`, `src/lib/steps.ts` |

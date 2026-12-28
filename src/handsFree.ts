@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 import { getSetting, isOn, setSetting } from './db';
 import { oncePerPress, readButton, type HeadsetButton } from './lib/gestures';
-import { allowListening, getListening, listen } from './listening';
+import { allowListening, getListening, listen, lookForOfflineSpeech } from './listening';
 import { blinkMusic, getMusic, onMusicChange } from './music';
 import { audio, phone } from './platform/phone';
 import { getRecorder, onRecorderChange } from './recorder';
@@ -53,6 +53,7 @@ export function startHandsFree() {
   // Android only hands out the microphone while the app is open, so try again whenever it comes back.
   AppState.addEventListener('change', (s) => s === 'active' && sync(true));
   sync();
+  lookForOfflineSpeech();
 }
 
 /** Tells Android what we want, but only when that changed. */

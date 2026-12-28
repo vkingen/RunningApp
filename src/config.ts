@@ -56,9 +56,8 @@ export const config = {
   /** Daily step goal until you choose your own. */
   defaultStepGoal: 8000,
 
-  /** How loud the music stays while the app listens or speaks until you choose, and while Talk is on (0 to 1). */
+  /** How loud the music stays while the app listens or speaks until you choose (0 to 1). */
   musicUnderVoice: 0.2,
-  musicWhileTalking: 0.05,
 
   /** Distances that count as personal records (metres). */
   recordDistances: [1000, 5000, 10000, 21097.5],

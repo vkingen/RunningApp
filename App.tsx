@@ -30,6 +30,8 @@ import { LookScreen } from './src/screens/LookScreen';
 import { MusicScreen } from './src/screens/MusicScreen';
 import { AddMusicScreen, PlaylistScreen } from './src/screens/PlaylistScreen';
 import { ArmScreen } from './src/screens/ArmScreen';
+import type { Place } from './src/lib/geo';
+import { NotesScreen, SpotScreen } from './src/screens/NotesScreen';
 import { ProgressScreen } from './src/screens/ProgressScreen';
 import { RecordScreen } from './src/screens/RecordScreen';
 import { RemovedScreen } from './src/screens/RemovedScreen';
@@ -44,7 +46,8 @@ import { MapScreen, SummaryScreen } from './src/screens/SummaryScreen';
 import { LookProvider, useLook } from './src/theme';
 
 type Screen =
-  | { name: 'record' | 'setup' | 'settings' | 'progress' | 'runs' | 'music' | 'route' | 'steps' | 'voice' | 'goals' | 'removed' | 'look' }
+  | { name: 'record' | 'setup' | 'settings' | 'progress' | 'runs' | 'music' | 'route' | 'steps' | 'voice' | 'goals' | 'removed' | 'look' | 'notes' }
+  | { name: 'spot'; place: Place; title: string }
   | { name: 'summary' | 'map' | 'share'; runId: number }
   | { name: 'playlist' | 'addMusic'; id: number };
 
@@ -92,6 +95,7 @@ function Screens() {
   const screen = stack[stack.length - 1];
   const open = (next: Screen) => setStack((s) => [...s, next]);
   const back = () => setStack((s) => (s.length > 1 ? s.slice(0, -1) : s));
+  const spot = (place: Place, title: string) => open({ name: 'spot', place, title });
   const { status } = useRecorder();
   const { armed } = useHandsFree();
 
@@ -127,6 +131,7 @@ function Screens() {
             onRoute={() => open({ name: 'route' })}
             onSteps={() => open({ name: 'steps' })}
             onGoals={() => open({ name: 'goals' })}
+            onNotes={() => open({ name: 'notes' })}
             onSettings={() => open({ name: 'settings' })}
             onSetup={() => open({ name: 'setup' })}
             onFinished={(runId) => open({ name: 'summary', runId })}
@@ -144,6 +149,8 @@ function Screens() {
         {screen.name === 'voice' && <VoiceScreen onBack={back} />}
         {screen.name === 'music' && <MusicScreen onBack={back} onPlaylist={(id) => open({ name: 'playlist', id })} onRemoved={() => open({ name: 'removed' })} />}
         {screen.name === 'share' && <ShareScreen runId={screen.runId} onBack={back} />}
+        {screen.name === 'notes' && <NotesScreen onBack={back} onSpot={spot} />}
+        {screen.name === 'spot' && <SpotScreen place={screen.place} name={screen.title} onBack={back} />}
         {screen.name === 'look' && <LookScreen onBack={back} />}
         {screen.name === 'removed' && <RemovedScreen onBack={back} />}
         {screen.name === 'playlist' && (
@@ -158,6 +165,7 @@ function Screens() {
             onClose={back}
             onSetup={() => open({ name: 'setup' })}
             onRunAgain={() => setStack([{ name: 'record' }])}
+            onSpot={spot}
             onShare={() => open({ name: 'share', runId: screen.runId })}
             onMap={() => open({ name: 'map', runId: screen.runId })}
           />

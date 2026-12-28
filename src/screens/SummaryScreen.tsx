@@ -1,29 +1,34 @@
 import { useMemo, useState } from 'react';
 import { KeyboardAvoidingView, Linking, ScrollView, Text, TextInput, View } from 'react-native';
+import { NoteCard } from '../components/NoteCard';
 import { PaceChart } from '../components/PaceChart';
 import { RouteMap } from '../components/RouteMap';
 import { Splits } from '../components/Splits';
 import { Button, Page, Section, Stat } from '../components/ui';
 import { config } from '../config';
 import { SummaryTop } from '../designs/SummaryTop';
-import { deleteRun, describeRun, getRun, listRecords, replay } from '../db';
+import { deleteRun, describeRun, getRun, listRecords, notesOfRun, replay, type Note } from '../db';
 import { paceSeries, splits } from '../lib/analysis';
-import { averageSpeed, defaultName, formatDate, formatDistance, formatDuration, formatPace, recordName } from '../lib/format';
-import { lengths } from '../lib/geo';
+import { averageSpeed, defaultName, formatDate, formatDistance, formatDuration, formatPace, formatSpeed, recordName } from '../lib/format';
+import { lengths, type Place } from '../lib/geo';
 import { formatSteps } from '../lib/steps';
 import { chooseRoute } from '../navigation';
+import { useNotes } from '../notes';
 import { confirmDelete } from '../platform/files';
 import { themed, useLook } from '../theme';
 
-type Props = { runId: number; onClose: () => void; onSetup: () => void; onMap: () => void; onShare: () => void; onRunAgain: () => void };
+type Props = { runId: number; onClose: () => void; onSetup: () => void; onMap: () => void; onShare: () => void; onRunAgain: () => void; onSpot: (place: Place, name: string) => void };
 
-export function SummaryScreen({ runId, onClose, onSetup, onMap, onShare, onRunAgain }: Props) {
+export function SummaryScreen({ runId, onClose, onSetup, onMap, onShare, onRunAgain, onSpot }: Props) {
   const styles = useStyles();
   const { colors, design } = useLook();
   const [run] = useState(() => getRun(runId));
   const [name, setName] = useState(run?.name ?? '');
   const [notes, setNotes] = useState(run?.notes ?? '');
   const path = useMemo(() => (run ? replay(run).path : []), [run]);
+  const every = useNotes();
+  const taken = useMemo(() => notesOfRun(runId), [every, runId]);
+  const marks = useMemo(() => marksOf(taken), [taken]);
   const kms = useMemo(() => splits(path), [path]);
   const pace = useMemo(() => paceSeries(path), [path]);
   const records = useMemo(() => listRecords().filter((r) => r.runId === runId), [runId]);
@@ -65,11 +70,12 @@ export function SummaryScreen({ runId, onClose, onSetup, onMap, onShare, onRunAg
           />
           <Text style={styles.date}>{formatDate(run.startedAt)}. Tap the name to change it.</Text>
 
-          {design !== 'classic' && <SummaryTop km={formatDistance(run.distanceM)} time={formatDuration(run.movingMs)} pace={formatPace(average)} />}
+          {design !== 'classic' && <SummaryTop km={formatDistance(run.distanceM)} time={formatDuration(run.movingMs)} pace={formatPace(average)} speed={formatSpeed(average)} />}
           <View style={[styles.stats, design !== 'classic' && { display: 'none' }]}>
-            <Stat value={formatDistance(run.distanceM)} label="km" color={colors.accent} size={40} />
-            <Stat value={formatDuration(run.movingMs)} label="Time" color={colors.accent} size={40} />
-            <Stat value={formatPace(average)} label="Average /km" color={colors.accent} size={40} />
+            <Stat value={formatDistance(run.distanceM)} label="km" color={colors.accent} size={34} />
+            <Stat value={formatDuration(run.movingMs)} label="Time" color={colors.accent} size={34} />
+            <Stat value={formatPace(average)} label="Avg /km" color={colors.accent} size={34} />
+            <Stat value={formatSpeed(average)} label="km/h" color={colors.accent} size={34} />
           </View>
 
           {run.steps !== null && run.steps > 0 && (
@@ -81,7 +87,7 @@ export function SummaryScreen({ runId, onClose, onSetup, onMap, onShare, onRunAg
           {path.length > 1 && (
             <View style={{ marginBottom: 20 }}>
               <View style={styles.map}>
-                <RouteMap path={path} onPress={onMap} />
+                <RouteMap path={path} marks={marks} onPress={onMap} />
               </View>
               <Button kind="text" label="Open map" onPress={onMap} />
             </View>
@@ -100,6 +106,10 @@ export function SummaryScreen({ runId, onClose, onSetup, onMap, onShare, onRunAg
           {kms.length > 0 && (
             <Section title="Pace per kilometre">
               <Splits splits={kms} />
+              <Text style={styles.soft}>
+                One bar for each kilometre, with the time you took for it. {kms.length > 1 ? 'The faster the kilometre, the bigger the bar. ' : ''}
+                {kms.filter((k) => k.metres === 1000).length > 1 && design !== 'classic' ? 'The highlighted one is your fastest.' : ''}
+              </Text>
             </Section>
           )}
 
@@ -109,9 +119,17 @@ export function SummaryScreen({ runId, onClose, onSetup, onMap, onShare, onRunAg
             </Section>
           )}
 
-          <Section title="Notes">
+          {taken.length > 0 && (
+            <Section title="What you noted on the way">
+              {taken.map((n) => (
+                <NoteCard key={n.id} note={n} onSpot={onSpot} />
+              ))}
+            </Section>
+          )}
+
+          <Section title="How it went">
             <TextInput
-              accessibilityLabel="Notes"
+              accessibilityLabel="How it went"
               value={notes}
               onChangeText={(t) => save(name, t)}
               placeholder="How did it feel?"
@@ -148,6 +166,8 @@ export function SummaryScreen({ runId, onClose, onSetup, onMap, onShare, onRunAg
   );
 }
 
+const marksOf = (notes: Note[]) => notes.flatMap(({ kind, lat, lon }) => (kind === 'mark' && lat !== null && lon !== null ? [{ lat, lon }] : []));
+
 /** The whole screen as a map you can move around in. */
 export function MapScreen({ runId, onBack }: { runId: number; onBack: () => void }) {
   const styles = useStyles();
@@ -155,9 +175,10 @@ export function MapScreen({ runId, onBack }: { runId: number; onBack: () => void
     const run = getRun(runId);
     return run ? replay(run).path : [];
   }, [runId]);
+  const [marks] = useState(() => marksOf(notesOfRun(runId)));
   return (
     <Page>
-      <RouteMap path={path} interactive />
+      <RouteMap path={path} marks={marks} interactive />
       <View style={{ paddingHorizontal: 20, paddingTop: 12, gap: 4 }}>
         <Button label="Back" kind="outline" onPress={onBack} />
         <Text style={styles.credit} onPress={() => Linking.openURL('https://www.openstreetmap.org/copyright')}>
@@ -174,6 +195,7 @@ const useStyles = themed(({ colors, fonts, radius }) => ({
   date: { fontFamily: fonts.text, fontSize: 16, color: colors.soft },
   stats: { flexDirection: 'row', marginVertical: 20 },
   map: { height: 280, borderRadius: 16, overflow: 'hidden' },
+  soft: { fontFamily: fonts.text, fontSize: 15, lineHeight: 21, color: colors.soft },
   body: { fontFamily: fonts.text, fontSize: 16, lineHeight: 24, color: colors.ink },
   notes: {
     fontFamily: fonts.text,

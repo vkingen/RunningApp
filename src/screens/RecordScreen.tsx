@@ -145,6 +145,7 @@ function Classic({ run }: { run: Run }) {
               <Button kind="text" label="Runs" color={fg} onPress={run.onRuns} />
               <Button kind="text" label="Goals" color={fg} onPress={run.onGoals} />
               <Button kind="text" label="Music" color={fg} onPress={run.onMusic} />
+              <Button kind="text" label="Notes" color={fg} onPress={run.onNotes} />
               <Button kind="text" label="Settings" color={fg} onPress={run.onSettings} />
             </View>
           </>
@@ -195,5 +196,5 @@ const useStyles = themed(({ colors, fonts, radius }) => ({
   directionBig: { fontFamily: fonts.textBold, fontSize: 22, lineHeight: 28 },
   route: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.field, borderRadius: 12, paddingLeft: 16, minHeight: 60 },
   routeName: { fontFamily: fonts.textBold, fontSize: 17, color: colors.ink },
-  links: { flexDirection: 'row', justifyContent: 'space-around' },
+  links: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center' },
 }));

@@ -1,6 +1,6 @@
 import { beforeEach, expect, it } from 'vitest';
 import { addSongs, findAgain, folders, onlySongs, search, shuffled, toSong, withTags } from '../src/lib/songs';
-import { duck, getMusic, nextSong, playSongs, previousSong, setEar, setTalking, stopMusic, togglePlay } from '../src/music';
+import { duck, getMusic, nextSong, playSongs, previousSong, setEar, stopMusic, togglePlay } from '../src/music';
 import { speak } from '../src/voice';
 
 const { players } = (await import('expo-audio')) as any;
@@ -79,17 +79,6 @@ it('plays in one ear, voice included, and remembers it for the next songs', asyn
   await playSongs(songs);
   expect(players[1].ear).toBe('left');
   setEar('both');
-});
-
-it('keeps the music down while talking, also after the voice has spoken', async () => {
-  await playSongs(songs);
-  setTalking(true);
-  expect(players[0].volume).toBeLessThan(0.1);
-  speak('1 kilometre');
-  await speech.finishSpeaking();
-  expect(players[0].volume).toBeLessThan(0.1);
-  setTalking(false);
-  expect(players[0].volume).toBe(1);
 });
 
 const lib = [

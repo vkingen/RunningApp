@@ -32,9 +32,13 @@ export function Ready({ run }: RunView) {
       <View style={{ flex: 1, paddingHorizontal: 20, gap: 14 }}>
         <View style={[row, { justifyContent: 'space-between' }]}>
           <Big size={30}>Ready to run</Big>
-          <Tap label="Settings" onPress={run.onSettings} style={[centre, { width: 48, height: 48, borderRadius: 24, backgroundColor: extra.a }]}>
-            <Icon name="settings" size={22} color={colors.onAccent} />
-          </Tap>
+          <View style={[row, { gap: 10 }]}>
+            {places(run).slice(2).map((p) => (
+              <Tap key={p.label} label={p.label} onPress={p.onPress} style={[centre, { width: 48, height: 48, borderRadius: 24, backgroundColor: extra.a }]}>
+                <Icon name={p.icon} size={22} color={colors.onAccent} />
+              </Tap>
+            ))}
+          </View>
         </View>
         <Tap label={`${run.week.km} of ${run.week.goal} kilometres this week. Opens goals`} onPress={run.onGoals} style={{ flex: 1, minHeight: 170, borderRadius: 28, backgroundColor: extra.a, padding: 22, justifyContent: 'space-between' }}>
           <Small size={18} color={ON_CARD}>This week</Small>

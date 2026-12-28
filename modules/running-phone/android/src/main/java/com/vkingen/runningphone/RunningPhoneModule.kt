@@ -20,6 +20,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.provider.MediaStore
 import android.provider.Settings
 import android.speech.tts.TextToSpeech
@@ -185,6 +186,12 @@ class RunningPhoneModule : Module() {
     /** Keeps the microphone available with the screen off. Only works when called while the app is open. */
     Function("setMicrophoneReady") { on: Boolean ->
       setMicrophoneReady(on)
+    }
+
+    /** Whether the screen is on, and whether the microphone is really available without it. */
+    Function("voiceState") {
+      val power = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+      mapOf("screenOn" to power.isInteractive, "microphone" to ListenService.status)
     }
 
     /** A short tone, so you know a press was noticed without looking. */

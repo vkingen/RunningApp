@@ -36,6 +36,8 @@ type Native = {
   /** `alone`: no music is loaded, so our own module has to catch the buttons. */
   setHeadset(wanted: Wanted, alone: boolean): void;
   setMicrophoneReady(on: boolean): void;
+  /** `microphone` is "on", "off", or "refused: …" */
+  voiceState(): { screenOn: boolean; microphone: string };
   /** High when it starts listening, low when it stops */
   beep(start: boolean): void;
   /** A timer that also runs with the screen off. Milliseconds */

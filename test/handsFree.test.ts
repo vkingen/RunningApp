@@ -206,3 +206,129 @@ it('keeps the button you chose in an older version', async () => {
   await recorder.startRun();
   expect(hands.own).toBe('playPause');
 });
+
+/** One press with the screen off, on a phone that can record by itself. */
+async function pressInTheDark(installed: string[] = []) {
+  const app = await openApp();
+  Object.assign(app.ears, { records: true, installed, options: [] });
+  app.hands.screenOn = true;
+  app.free.startHandsFree();
+  await (await import('../src/listening')).lookForOfflineSpeech();
+  await choose(app.free, app.hands, 'next');
+  await app.recorder.startRun();
+  app.hands.screenOn = false;
+  await vi.advanceTimersByTimeAsync(1000);
+  app.hands.listeners.onHeadset({ button: 'next' });
+  await vi.advanceTimersByTimeAsync(0);
+  return { ...app, listening: await import('../src/listening') };
+}
+const way = (o: any) => (o.requiresOnDeviceRecognition ? 'onPhone' : o.recordingOptions ? 'recorded' : 'normal');
+
+it('records by itself with the screen off, and tries another way when that fails', async () => {
+  const { ears, say, listening, hands } = await pressInTheDark(['en-US']);
+  expect(ears.options.map(way)).toEqual(['onPhone']);
+  ears.on.error({ error: 'client', message: 'x' });
+  ears.listening = false;
+  ears.on.end();
+  await vi.advanceTimersByTimeAsync(300);
+  ears.on.volumechange({ value: 6 });
+  ears.on.error({ error: 'network', message: 'x' });
+  ears.listening = false;
+  ears.on.end();
+  await vi.advanceTimersByTimeAsync(300);
+  expect(ears.options.map(way)).toEqual(['onPhone', 'recorded', 'normal']);
+  say('how far');
+  await vi.advanceTimersByTimeAsync(0);
+  expect(listening.getListening().command).toBe('distance');
+  expect(listening.voiceTries()[0]).toMatchObject({ microphone: 'on', heard: 'how far', understood: true, attempts: [{ problem: 'client' }, { problem: 'network', loudest: 6 }, { way: 'normal', problem: null }] });
+  hands.screenOn = true;
+});
+
+it('explains why it didn’t hear you with the screen off', async () => {
+  const { ears, listening, hands, spoken } = await pressInTheDark();
+  for (let i = 0; i < 2; i++) {
+    ears.on.volumechange({ value: -2 });
+    ears.on.error({ error: 'no-speech', message: '' });
+    ears.listening = false;
+    ears.on.end();
+    await vi.advanceTimersByTimeAsync(300);
+  }
+  await vi.advanceTimersByTimeAsync(9000);
+  expect(spoken.at(-1)).toBe('I didn’t hear anything.');
+  const { explain } = await import('../src/lib/voiceLog');
+  expect(explain(listening.voiceTries()[0])).toContain('only silence');
+  hands.screenOn = true;
+});
+
+async function dictate(first: string) {
+  const app = await openApp();
+  app.ears.records = true;
+  const { finishSpeaking } = await import('expo' as any);
+  await choose(app.free, app.hands, 'next');
+  await app.recorder.startRun();
+  await vi.advanceTimersByTimeAsync(1000);
+  app.hands.listeners.onHeadset({ button: 'next' });
+  await vi.advanceTimersByTimeAsync(0);
+  app.say(first);
+  await vi.advanceTimersByTimeAsync(0);
+  const db = await import('../src/db');
+  return { ...app, finishSpeaking, db };
+}
+
+it('writes down a note in one go', async () => {
+  const { db, spoken } = await dictate('Take a note, stop the music at the party');
+  expect(db.listNotes()).toMatchObject([{ kind: 'note', text: 'Stop the music at the party', audio: [], runId: 1 }]);
+  expect(spoken.at(-1)).toBe('Noted: Stop the music at the party.');
+});
+
+it('asks for the note, and goes on through short pauses until you’re quiet', async () => {
+  const { db, spoken, ears, say, finishSpeaking } = await dictate('take a note');
+  expect(spoken.at(-1)).toBe('Go ahead.');
+  expect(db.listNotes()).toHaveLength(0);
+  await finishSpeaking();
+  await vi.advanceTimersByTimeAsync(200);
+  expect(ears.listening).toBe(true);
+  ears.on.audioend({ uri: 'file:///1.wav' });
+  say('call Anna about the race');
+  await vi.advanceTimersByTimeAsync(2500);
+  expect(ears.listening).toBe(true);
+  // Cut off halfway: what was heard so far still counts.
+  ears.on.result({ isFinal: false, results: [{ transcript: 'and buy laces' }] });
+  await vi.advanceTimersByTimeAsync(8000);
+  expect(ears.listening).toBe(false);
+  expect(db.listNotes()).toMatchObject([{ text: 'Call Anna about the race and buy laces', audio: ['file:///1.wav'] }]);
+});
+
+it('forgets a note when you say cancel, or nothing', async () => {
+  const one = await dictate('take a note');
+  await one.finishSpeaking();
+  await vi.advanceTimersByTimeAsync(200);
+  one.say('never mind');
+  await vi.advanceTimersByTimeAsync(8000);
+  expect(one.spoken.at(-1)).toBe('Note cancelled.');
+  expect(one.db.listNotes()).toHaveLength(0);
+  await one.finishSpeaking();
+  one.hands.listeners.onHeadset({ button: 'next' });
+  await vi.advanceTimersByTimeAsync(0);
+  one.say('take a note');
+  await vi.advanceTimersByTimeAsync(0);
+  await one.finishSpeaking();
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(one.spoken.at(-1)).toBe('I didn’t hear a note.');
+  expect(one.db.listNotes()).toHaveLength(0);
+});
+
+it('puts notes in the backup, and back with the right run', async () => {
+  const { db, recorder } = await dictate('take a note, new shoes');
+  recorder.finishRun();
+  const backup = db.createBackup();
+  expect(db.restoreBackup(backup)).toMatchObject({ added: 0 });
+  expect(db.listNotes()).toHaveLength(1);
+  delete (globalThis as any).disk;
+  vi.resetModules();
+  const fresh = await import('../src/db');
+  fresh.restoreBackup(backup);
+  const [note] = fresh.listNotes();
+  expect(note).toMatchObject({ text: 'New shoes', kind: 'note' });
+  expect(fresh.getRun(note.runId!)).not.toBeNull();
+});

@@ -19,6 +19,11 @@ export function formatPace(speed: number | null) {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
+/** Kilometres per hour from metres per second. */
+export function formatSpeed(speed: number | null) {
+  return speed && Number.isFinite(speed) ? (speed * 3.6).toFixed(1) : '–';
+}
+
 export function averageSpeed(distanceM: number, movingMs: number) {
   return distanceM < 20 || movingMs <= 0 ? null : distanceM / (movingMs / 1000);
 }

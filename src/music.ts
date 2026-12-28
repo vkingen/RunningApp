@@ -14,8 +14,6 @@ export type MusicState = {
   position: number;
   duration: number;
   error: string | null;
-  /** The music is almost off, so you can talk to someone. */
-  talking: boolean;
   ear: Ear;
   /** The playlist these songs come from, if any */
   from: number | null;
@@ -27,7 +25,7 @@ export type Ear = 'both' | 'left' | 'right';
 const MAX_QUEUE = 500;
 
 const silent = { queue: [] as Song[], index: 0, playing: false, position: 0, duration: 0, error: null as string | null, from: null as number | null };
-let state: MusicState = { ...silent, talking: false, ear: 'both' };
+let state: MusicState = { ...silent, ear: 'both' };
 const quietFor = new Set<'voice' | 'ears'>();
 let playlist: AudioPlaylist | null = null;
 let failures = 0;
@@ -64,7 +62,7 @@ export async function playSongs(songs: Song[], start = 0, from: number | null = 
     await setAudioModeAsync({ shouldPlayInBackground: true, playsInSilentMode: true, interruptionMode: 'doNotMix' });
     const list = createAudioPlaylist({ sources: queue.map((s) => ({ uri: s.uri, name: s.title })), loop: 'all', updateInterval: 1000 });
     playlist = list;
-    set({ ear: savedEar(), talking: false });
+    set({ ear: savedEar() });
     applySound();
     set({ ...silent, queue, from });
     list.addListener('trackChanged', ({ currentIndex }) => {
@@ -168,11 +166,6 @@ export function duck(on: boolean, reason: 'voice' | 'ears' = 'voice') {
   applySound();
 }
 
-export function setTalking(on: boolean) {
-  set({ talking: on });
-  applySound();
-}
-
 const savedEar = () => (getSetting('ear') as Ear | null) ?? 'both';
 
 /** Plays music and voice in one ear, so the other stays free for traffic or company. */
@@ -185,6 +178,6 @@ export function setEar(ear: Ear) {
 /** `setEar` on the player is our own addition, see patches/. The PC version doesn't have it. */
 function applySound() {
   if (!playlist) return;
-  playlist.volume = state.talking ? Math.min(config.musicWhileTalking, quietFor.size ? quietMusic() : 1) : quietFor.size ? quietMusic() : 1;
+  playlist.volume = quietFor.size ? quietMusic() : 1;
   (playlist as { setEar?: (ear: Ear) => void }).setEar?.(savedEar());
 }

@@ -12,7 +12,7 @@ export function Ready({ run }: RunView) {
   const { colors, extra } = useLook();
   const start = mainAction(run);
   const [route, ...rest] = choices(run);
-  const [runs, , settings] = places(run);
+  const [runs, , notes, settings] = places(run);
   const left = Math.max(0, run.week.goal - Number(run.week.km));
   const facts = [
     { value: run.steps.today ?? '–', label: 'Steps', onPress: run.onSteps },
@@ -28,9 +28,13 @@ export function Ready({ run }: RunView) {
             <Big size={32}>Today</Big>
             <Small color={colors.soft}>{run.notice ?? run.headline}</Small>
           </View>
-          <Tap label="Settings" onPress={settings.onPress} style={[centre, { width: 52, height: 52, borderRadius: 26, backgroundColor: extra.a }]}>
-            <Icon name="settings" size={24} color={colors.ink} />
-          </Tap>
+          <View style={[row, { gap: 10 }]}>
+            {[notes, settings].map((p) => (
+              <Tap key={p.label} label={p.label} onPress={p.onPress} style={[centre, { width: 52, height: 52, borderRadius: 26, backgroundColor: extra.a }]}>
+                <Icon name={p.icon} size={24} color={colors.ink} />
+              </Tap>
+            ))}
+          </View>
         </View>
         <Tap label={`${run.week.km} of ${run.week.goal} kilometres this week. Opens goals`} onPress={run.onGoals} style={[row, { gap: 16 }]}>
           <Ring size={76} part={run.week.part} thick={9} track={extra.b}>

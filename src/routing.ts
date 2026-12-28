@@ -1,4 +1,5 @@
 import { config } from './config';
+import { Adjuster } from './lib/adjust';
 import { planOf } from './lib/directions';
 import { likeness } from './lib/fit';
 import { boundsAround, distance, fromMetres, toMetres, type Place } from './lib/geo';
@@ -122,6 +123,29 @@ export async function routeDrawing(drawing: Place[], name: string, { wanted, say
   if (!steps?.length) throw new Error('Part of the drawing has no streets under it, like water or a railway. Move it, or tap Find a good spot.');
   const plan = planOf(streets, steps, name, 'drawing');
   return { plan, likeness: likeness(drawing, plan.line), drawing };
+}
+
+export type Adjusting = {
+  /** The route after a tap on the map, and what changed. A text when it can't be done, null when there's no road there. */
+  tap(plan: Plan, p: Place): { plan: Plan; did: string } | string | null;
+};
+
+/** Gets the streets around a route, so it can be corrected one road at a time. */
+export async function adjustRoute(plan: Plan, { wanted, say } = quietly): Promise<Adjusting> {
+  const middle = middleOf(plan.line);
+  const streets = await streetsNear([middle], reachOf(plan.line) + 400, wanted, say);
+  await pause();
+  const adjuster = new Adjuster(streets, middle);
+  if (!adjuster.stepsOf(plan.line)) throw new Error('The streets on the map have changed since this route was made. Make it again to adjust it.');
+  return {
+    tap(now, p) {
+      const change = adjuster.tap(adjuster.stepsOf(now.line)!, p);
+      if (!change || typeof change === 'string') return change;
+      if (!change.steps.length) return 'That road is all that’s left of the route.';
+      const road = change.street || 'that road';
+      return { plan: planOf(streets, change.steps, now.name, now.kind), did: change.did === 'added' ? `Now goes along ${road}.` : `Now goes round ${road}.` };
+    },
+  };
 }
 
 /** Moves, turns and resizes a drawing a little until the streets under it fit best. */

@@ -60,6 +60,7 @@ export const phone = {
       setTimeout(resolve, 2000 + text.length * 120);
     }),
   stopSpeaking: () => window.speechSynthesis.cancel(),
+  voiceState: () => ({ screenOn: true, microphone: 'on' }),
   setOverLockScreen: (on: boolean) => void (overLock = on),
   unlock: async () => true,
   openLockScreenPermission: () => window.alert('On a Xiaomi phone, this opens the app’s permissions.'),

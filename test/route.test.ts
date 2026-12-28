@@ -5,7 +5,7 @@ import { decodeLine, distance, fromMetres, lengths, nearest, placeAt, screenToPl
 import { Navigator } from '../src/lib/navigator';
 import { planFrom, withoutDetours, type Plan } from '../src/lib/plan';
 import { onMap, shapes, startNear, tidy, wordOutline } from '../src/lib/shapes';
-import { bestSpot, routeDrawing, routeLoop, routeRound, routeTo, searchPlaces } from '../src/routing';
+import { adjustRoute, bestSpot, routeDrawing, routeLoop, routeRound, routeTo, searchPlaces } from '../src/routing';
 import { answer, encodeLine, tileAnswer } from './streets';
 
 const HOME: Place = { lat: 55.6867, lon: 12.5701 };
@@ -296,4 +296,29 @@ it('searches addresses, and asks the second service when the first is down', asy
   expect(await settle(searchPlaces('nørrebrogade 12', HOME))).toEqual([
     { name: 'Nørrebrogade 12', about: 'Nørrebro, Copenhagen, Denmark', place: { lat: 55.687621, lon: 12.56187 } },
   ]);
+});
+
+/** Every point of the route follows on from the one before, along a street. */
+const whole = (p: Plan) => p.line.slice(1).every((q, i) => distance(q, p.line[i]) < 130);
+
+it('corrects a route one road at a time', async () => {
+  const p = await settle(routeDrawing(onMap(shapes[0].outline, HOME, 4000), 'Heart'));
+  const adjusting = await settle(adjustRoute(p.plan));
+  const along = lengths(p.plan.line);
+  // A road that the route uses: it goes round the block instead.
+  const spot = placeAt(p.plan.line, along, along.at(-1)! * 0.3 + 5);
+  const round = adjusting.tap(p.plan, spot) as { plan: Plan; did: string };
+  expect(round.did).toMatch(/^Now goes round (Row|Line)/);
+  expect(nearest(round.plan.line, lengths(round.plan.line), spot).off).toBeGreaterThan(5);
+  expect(Math.abs(round.plan.lengthM - p.plan.lengthM)).toBeLessThan(500);
+  expect(whole(round.plan)).toBe(true);
+  // Tapping it again brings it back.
+  const again = adjusting.tap(round.plan, spot) as { plan: Plan; did: string };
+  expect(again.did).toMatch(/^Now goes along/);
+  expect(nearest(again.plan.line, lengths(again.plan.line), spot).off).toBeLessThan(2);
+  expect(Math.abs(again.plan.lengthM - p.plan.lengthM)).toBeLessThan(300);
+  expect(distance(again.plan.line[0], again.plan.line.at(-1)!)).toBeLessThan(3);
+  expect(again.plan.turns.length).toBeGreaterThan(3);
+  // Far away there is nothing to change.
+  expect(typeof adjusting.tap(p.plan, at(9000, 9000))).not.toBe('undefined');
 });

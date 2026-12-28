@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { FlatList, Pressable, Text, View } from 'react-native';
 import { Button, Page, Title } from '../components/ui';
 import { listRuns } from '../db';
-import { averageSpeed, defaultName, formatDate, formatDistance, formatDuration, formatPace } from '../lib/format';
+import { averageSpeed, defaultName, formatDate, formatDistance, formatDuration, formatPace, formatSpeed } from '../lib/format';
 import { themed } from '../theme';
 
 export function RunsScreen({ onBack, onOpen }: { onBack: () => void; onOpen: (runId: number) => void }) {
@@ -26,13 +26,16 @@ export function RunsScreen({ onBack, onOpen }: { onBack: () => void; onOpen: (ru
             onPress={() => onOpen(item.id)}
             style={({ pressed }) => [styles.row, pressed && { opacity: 0.6 }]}
           >
-            <Text style={styles.distance}>{formatDistance(item.distanceM)} km</Text>
+            <View>
+              <Text style={styles.distance}>{formatDistance(item.distanceM)} km</Text>
+              <Text style={styles.date}>{formatDuration(item.movingMs)}</Text>
+            </View>
             <View style={{ alignItems: 'flex-end', gap: 2, flexShrink: 1 }}>
               <Text numberOfLines={1} style={styles.detail}>
                 {item.name ?? defaultName(item.startedAt)}
               </Text>
               <Text style={styles.date}>
-                {formatDuration(item.movingMs)}, {formatPace(averageSpeed(item.distanceM, item.movingMs))} /km
+                {formatPace(averageSpeed(item.distanceM, item.movingMs))} /km, {formatSpeed(averageSpeed(item.distanceM, item.movingMs))} km/h
               </Text>
               <Text style={styles.date}>{formatDate(item.startedAt)}</Text>
             </View>
